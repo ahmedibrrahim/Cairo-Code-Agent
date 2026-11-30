@@ -1,0 +1,16 @@
+# Installed by "npm install" (rebuilt from package-lock.json)
+node_modules/
+
+# Made by the build scripts
+dist/
+bin/
+platform/
+
+# Old server working folder (the agent now uses its private data folder)
+temp_sketch/
+
+# Logs and system files
+logs/
+*.log
+.DS_Store
+Thumbs.db

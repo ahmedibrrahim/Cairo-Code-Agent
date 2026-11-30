@@ -1,0 +1,96 @@
+# Builds the Cairo Code Agent installers for macOS, Windows and Linux.
+#
+# Two ways to run it:
+#  1. Test build: GitHub > Actions > "Build installers" > "Run workflow".
+#     The installers appear at the bottom of the run page under "Artifacts".
+#  2. Release: push a tag like v1.0.0 (GitHub Desktop: History > right-click a
+#     commit > Create Tag, then Push). The installers are added to a DRAFT
+#     release; check it on the Releases page and press "Publish release".
+
+name: Build installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write   # needed to create the draft release
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            cli: "mac arm64,mac x64"
+            target: --mac --arm64 --x64
+          - name: Windows
+            os: windows-latest
+            cli: "win x64"
+            target: --win --x64
+          - name: Linux
+            os: ubuntu-latest
+            cli: "linux x64"
+            target: --linux --x64
+
+    steps:
+      - name: Get the agent code
+        uses: actions/checkout@v4
+
+      - name: Get the Cairo Coding Playground (for offline mode)
+        uses: actions/checkout@v4
+        with:
+          repository: ahmedibrrahim/Cairo-Code-Platform
+          path: Cairo-Code-Platform
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Download arduino-cli
+        shell: bash
+        run: |
+          IFS=',' read -ra LIST <<< "${{ matrix.cli }}"
+          for item in "${LIST[@]}"; do node scripts/fetch-arduino-cli.js $item; done
+
+      - name: Copy the playground into the app
+        run: node scripts/prepare-platform.js Cairo-Code-Platform
+
+      - name: Check the agent's safety rules
+        run: npm test
+
+      - name: Build installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"   # no code signing certificate (unsigned app)
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            npx electron-builder ${{ matrix.target }} --publish always
+          else
+            npx electron-builder ${{ matrix.target }} --publish never
+          fi
+
+      - name: Keep the installers (test builds)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cairo-Code-Agent-${{ matrix.name }}
+          retention-days: 14
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb

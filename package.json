@@ -1,18 +1,139 @@
 {
-  "name": "cairo-code",
+  "name": "cairo-code-agent",
+  "productName": "Cairo Code Agent",
   "version": "1.0.0",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+  "description": "Desktop helper that lets the Cairo Coding Playground verify and upload programs to the Cairo Robot Kit, ESP32 and Arduino boards.",
+  "main": "src/main.js",
+  "homepage": "https://github.com/ahmedibrrahim/Cairo-Code-Agent",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ahmedibrrahim/Cairo-Code-Agent.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
+  "author": {
+    "name": "Make Some Stuff",
+    "email": "info@makesomestuff.org",
+    "url": "https://makesomestuff.org"
+  },
+  "license": "GPL-3.0-only",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "electron .",
+    "server": "node src/standalone.js",
+    "fetch-cli": "node scripts/fetch-arduino-cli.js",
+    "prepare-platform": "node scripts/prepare-platform.js",
+    "test": "node test/security-test.js",
+    "dist": "electron-builder --publish never",
+    "release": "electron-builder --publish always"
+  },
   "dependencies": {
-    "body-parser": "^2.2.2",
-    "cors": "^2.8.6",
-    "express": "^5.2.1",
-    "socket.io": "^4.8.3"
-  }
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "socket.io-client": "^4.8.4"
+  },
+  "build": {
+    "appId": "org.makesomestuff.cairocodeagent",
+    "productName": "Cairo Code Agent",
+    "copyright": "Copyright \u00a9 Make Some Stuff",
+    "artifactName": "Cairo-Code-Agent-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "extraResources": [
+      {
+        "from": "libraries",
+        "to": "libraries",
+        "filter": [
+          "**/*",
+          "!**/.DS_Store"
+        ]
+      },
+      {
+        "from": "platform",
+        "to": "platform",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "bin/${os}-${arch}",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg"
+        },
+        {
+          "target": "zip"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Cairo Code Agent"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cairo Code Agent",
+      "license": "LICENSE"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Education;Development",
+      "maintainer": "Make Some Stuff <info@makesomestuff.org>",
+      "synopsis": "Upload Cairo Coding Playground programs to your board",
+      "target": [
+        {
+          "target": "AppImage"
+        },
+        {
+          "target": "deb"
+        }
+      ],
+      "syncDesktopName": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ahmedibrrahim",
+        "repo": "Cairo-Code-Agent",
+        "releaseType": "draft"
+      }
+    ],
+    "afterPack": "scripts/after-pack.js"
+  },
+  "desktopName": "cairo-code-agent.desktop"
 }
