@@ -12,26 +12,10 @@
 'use strict';
 
 const fs = require('fs');
-const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const config = require('./config');
 const paths = require('./paths');
-
-/**
- * Stops a program and the helper programs it started (arduino-cli runs
- * esptool, avrdude and the serial monitor as separate programs; a leftover
- * one would keep the USB port busy).
- */
-function stopProcess(child, graceful) {
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
-    try {
-        if (process.platform === 'win32') {
-            spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
-        } else {
-            child.kill(graceful ? 'SIGINT' : 'SIGTERM');   // arduino-cli closes its helpers on Ctrl+C
-        }
-    } catch (e) { /* already gone */ }
-}
+const processes = require('./processes');
 
 class Toolchain extends EventEmitter {
     constructor({ dataRoot, log }) {
@@ -81,14 +65,17 @@ class Toolchain extends EventEmitter {
     /**
      * Run arduino-cli. Resolves with { code, stdout, stderr, timedOut }.
      * Never rejects for a failing command; it rejects only if the program is missing.
+     *   lowPriority: run below normal priority (compiling), so the computer stays responsive
+     *   onSpawn(child): gets the running program, so a job can be cancelled
      */
-    run(args, { timeoutMs = 60000, onLine } = {}) {
+    run(args, { timeoutMs = 60000, onLine, lowPriority = false, onSpawn, kind = 'job' } = {}) {
         return new Promise((resolve, reject) => {
             if (!this.cli) return reject(new Error('arduino-cli was not found in the app.'));
-            const child = spawn(this.cli, ['--config-file', this.dirs.config, ...args], {
-                windowsHide: true,
+            const child = processes.start(this.cli, ['--config-file', this.dirs.config, ...args], {
+                kind, lowPriority,
                 env: Object.assign({}, process.env, { ARDUINO_UPDATER_ENABLE_NOTIFICATION: 'false' })
             });
+            if (onSpawn) onSpawn(child);
             let stdout = '', stderr = '', timedOut = false, buffer = '';
             const lines = chunk => {
                 if (!onLine) return;
@@ -99,14 +86,13 @@ class Toolchain extends EventEmitter {
             };
             child.stdout.on('data', d => { stdout += d; lines(d.toString()); });
             child.stderr.on('data', d => { stderr += d; lines(d.toString()); });
-            const timer = setTimeout(() => { timedOut = true; stopProcess(child, true); setTimeout(() => stopProcess(child), 3000); }, timeoutMs);
+            const timer = setTimeout(() => { timedOut = true; processes.stop(child, true); setTimeout(() => processes.stop(child), 3000); }, timeoutMs);
             child.on('error', err => { clearTimeout(timer); reject(err); });
             child.on('close', code => {
                 clearTimeout(timer);
                 if (buffer && onLine) onLine(buffer);
                 resolve({ code, stdout, stderr, timedOut });
             });
-            this.lastChild = child;
         });
     }
 
@@ -171,7 +157,8 @@ class Toolchain extends EventEmitter {
 
     async _install() {
         const cores = config.TOOLCHAIN.cores;
-        const total = 2 + cores.length;
+        const warmups = config.TOOLCHAIN.warmUp || [];
+        const total = 2 + cores.length + warmups.length;
         let step = 0;
         const say = (label) => { step++; this.setStatus({ state: 'installing', step, total, label, error: null }); this.log.info('Setup:', label); };
         const onLine = line => this.emit('line', line);
@@ -197,13 +184,23 @@ class Toolchain extends EventEmitter {
             for (const c of cores) {
                 say('Installing ' + c.label + ' (' + c.id + ' ' + c.version + ')');
                 if (installed[c.id] === c.version) { onLine('Already installed: ' + c.id + ' ' + c.version); continue; }
-                r = await this.run(['core', 'install', c.id + '@' + c.version], { timeoutMs: 90 * 60000, onLine });
+                r = await this.run(['core', 'install', c.id + '@' + c.version], { timeoutMs: 90 * 60000, onLine, lowPriority: true });
                 if (r.code !== 0) return fail('Installing ' + c.id, r);
             }
 
             say('Getting the USB port tools');
             // Listing boards downloads arduino-cli's port finder; it's fine if nothing is plugged in.
             await this.run(['board', 'list', '--json'], { timeoutMs: 5 * 60000, onLine });
+
+            // Compile a typical program once, so the learner's first Verify is quick.
+            // It also lets the computer's security scan check the new compiler now.
+            // A problem here doesn't stop the setup: the first Verify is just slower.
+            const build = require('./build');
+            for (const w of warmups) {
+                say('Preparing the ' + w.label + ' compiler (makes your first Verify fast)');
+                const ok = await build.warmUp(this, w, onLine);
+                if (!ok) this.log.warn('Warm-up compile for ' + w.fqbn + ' did not finish; the first Verify will be slower.');
+            }
 
             this.writeState({ revision: config.TOOLCHAIN.revision, completed: true, at: new Date().toISOString(), cores });
             this.setStatus({ state: 'ready', step: total, total, label: 'Ready', error: null });
@@ -223,4 +220,4 @@ class Toolchain extends EventEmitter {
     }
 }
 
-module.exports = { Toolchain, stopProcess };
+module.exports = { Toolchain };

@@ -189,8 +189,11 @@ The first time it starts, the agent installs the board tools. It downloads sever
 | 2 | **Arduino AVR boards** `arduino:avr 1.8.7`, for Arduino Uno and Nano |
 | 3 | **ESP32 boards** `esp32:esp32 2.0.16`, for the Cairo Robot Kit, ESP32 and ESP32-S3 |
 | 4 | The USB port finder |
+| 5 | A practice compile for the **Cairo Robot Kit**, so your first Verify only compiles your own program |
 
 If the internet drops, the window says what failed and offers **Try again**. Finished steps are skipped.
+
+The first Verify for any *other* board compiles that board's core files once, so it takes a few minutes; after that it's quick.
 
 The versions are pinned on purpose. Every learner gets the same, tested toolchain, and the configured **TFT_eSPI** screen library works with ESP32 core 2.0.x.
 
@@ -201,7 +204,7 @@ The versions are pinned on purpose. Every learner gets the same, tested toolchai
 1. **Plug in** the board with a USB cable.
 2. **Open the playground**, offline from the agent or online on the website.
 3. **List Boards** → pick your board. **List COM Port** → pick its port.
-4. **Verify Code** checks the program. **Upload** sends it to the board.
+4. **Verify Code** checks the program. **Upload** sends it to the board. A progress bar under the code panel shows each step (finding libraries, compiling, writing to the board) and the output panel fills in live. Tick **Detailed compilation** to see every compiler command.
 5. **Serial Monitor** shows what the board prints. Leave it on: when you upload, the agent pauses it and starts it again after the upload.
 
 Closing the playground window doesn't stop the agent; it keeps running for the online playground. Its icon in the **system tray** (Windows, Linux) or **menu bar** (macOS) has everything else:
@@ -216,6 +219,10 @@ Closing the playground window doesn't stop the agent; it keeps running for the o
 | **Quit Cairo Code Agent** | Stops the agent |
 
 When a new version is out, the menu shows **Download version x.y.z…** and a notification links to it.
+
+The app's own menu has the same items plus **Help → Cairo Code Agent Help**, a Help & About window with the agent's live status (port, tools and library versions), how the Cairo Code ecosystem fits together, tips and links. **Check for Updates…** is in the app menu on Mac and in Help on Windows and Linux.
+
+**Kind to your computer:** compiling runs at a lower priority and leaves one processor core free, so the rest of the computer stays responsive. The first compiles after installing are the heaviest, because your computer's security scan checks the new compiler programs once.
 
 <br>
 
@@ -269,6 +276,7 @@ The agent can run programs on your computer and reach your USB devices, so it is
 | Arduino Nano upload fails | Choose the other Nano type (old or new bootloader). |
 | Linux: *Permission denied* | `sudo usermod -aG dialout $USER`, then log out and back in. |
 | Setup failed or tools seem broken | Tray menu → **Repair Tools…** |
+| The app won't open after a force quit | Open Activity Monitor (Mac) or Task Manager (Windows), quit any **Cairo Code Agent** left running, and open it again. Leftover helper programs are stopped automatically on the next start. |
 | Something else | Tray menu → **Open Logs Folder**, and attach `agent.log` to a [GitHub issue](https://github.com/ahmedibrrahim/Cairo-Code-Agent/issues). |
 
 <br>
@@ -327,9 +335,10 @@ The agent listens on the **first free port of 47320–47329**, on `127.0.0.1` on
 
 | Call | Purpose |
 |---|---|
-| `GET /api/health` | `{ app: "cairo-code-agent", name, version, port, toolchain: { state, … } }`. `state` is `ready`, `installing`, `missing`, `checking` or `error` |
+| `GET /api/health` | `{ app: "cairo-code-agent", name, version, port, toolchain: { state, … }, features: ["build-stream"] }`. `state` is `ready`, `installing`, `missing`, `checking` or `error` |
 | `GET /api/list-ports` | Serial ports as a list of names, e.g. `["COM3"]` (Bluetooth ports are left out) |
 | `GET /api/ports` | The same, with labels and detected board names |
+| `POST /api/build` | Same body as `/api/upload` plus `verbose`. Streams one JSON object per line while it works: `{ t: "progress", percent, label }`, `{ t: "log", text }`, and finally `{ t: "done", ok, step, hint }`. Invalid input gets the same `400` / `403` / `409` / `503` answers as below |
 | `POST /api/upload` | Body `{ code, board, mode, port }`. `mode` is `"verify"` or `"upload"`. Answers `200` with the output, `400` for invalid input, `403` for a refused website, `409` when busy, `503` while tools install, `500` with headers `X-Cairo-Step` (`compile` / `upload`) and `X-Cairo-Hint` (a plain-language tip) |
 | Socket.IO `start-monitor` `{ port, baud }` / `stop-monitor` | Start or stop the serial monitor |
 | Socket.IO `serial-data` | Serial output, as text |
@@ -349,10 +358,12 @@ The agent listens on the **first free port of 47320–47329**, on `127.0.0.1` on
 |---|---|
 | `src/main.js` | The desktop app: tray menu, setup window, playground window |
 | `src/server.js` | The local server: safety checks, verify and upload, port list, serial monitor |
+| `src/build.js` | Compiling and uploading, turning arduino-cli's steps into live progress |
+| `src/processes.js` | Starts and stops arduino-cli and its helpers, and cleans up after a force-quit |
 | `src/toolchain.js` | Runs the bundled arduino-cli and installs the board tools |
 | `src/config.js` | **Settings you might change:** ports, allowed websites, tool versions, boards |
 | `src/paths.js` · `src/log.js` | Where files live, and the log file |
-| `src/ui/` | The first-run setup window |
+| `src/ui/` | The first-run setup window and the Help & About window |
 | `libraries/` | The bundled Arduino libraries |
 | `scripts/fetch-arduino-cli.js` | Downloads and verifies arduino-cli into `bin/` |
 | `scripts/prepare-platform.js` | Copies the playground into `platform/` |
