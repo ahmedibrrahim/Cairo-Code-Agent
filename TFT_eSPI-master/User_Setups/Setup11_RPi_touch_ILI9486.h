@@ -31,4 +31,4 @@
 
 #define SPI_TOUCH_FREQUENCY  2500000
 
-#define USE_HSPI_PORT      // So fuckiiiiiin important if using ESP32-S3. Without this line specifically. The display will only show a white screen.
+#define USE_HSPI_PORT      // So important if using ESP32-S3. Without this line specifically. The display will only show a white screen.
