@@ -148,6 +148,43 @@ async function main() {
         assert.ok(r.headers['x-cairo-hint']);
         assert.ok((r.headers['access-control-expose-headers'] || '').includes('X-Cairo-Hint'));
     });
+    await check('live build streams progress and ends with "done"', async () => {
+        const realRun = toolchain.run;
+        toolchain.run = async (args, opts) => {
+            if (args[0] === 'compile') {
+                ['Detecting libraries used...', 'Compiling sketch...', '/usr/bin/xtensa-esp32s3-elf-g++ -c -Os -I/x /x/cairo_sketch.ino.cpp -o /x/a.o',
+                    'Compiling core...', '/usr/bin/xtensa-esp32s3-elf-gcc -c -Os core.c -o core.o', 'Linking everything together...',
+                    'Sketch uses 271234 bytes (20%) of program storage space.'].forEach(l => opts.onLine(l));
+                return { code: 0, stdout: '', stderr: '', timedOut: false };
+            }
+            ['Connecting....', 'Chip is ESP32-S3 (revision v0.2)', 'Writing at 0x00000000... (100 %)', 'Writing at 0x00010000... (50 %)',
+                'Writing at 0x00020000... (100 %)', 'Hard resetting via RTS pin...'].forEach(l => opts.onLine(l));
+            return { code: 0, stdout: '', stderr: '', timedOut: false };
+        };
+        const r = await request({ method: 'POST', url: '/api/build', headers: { Origin: good }, body: { code: sketch, board: 'esp32:esp32:esp32s3:CDCOnBoot=cdc', mode: 'upload', port: '/dev/ttyACM0' } });
+        toolchain.run = realRun;
+        assert.strictEqual(r.status, 200);
+        const events = r.text.trim().split('\n').map(l => JSON.parse(l));
+        const last = events[events.length - 1];
+        assert.deepStrictEqual([last.t, last.ok], ['done', true]);
+        const pcts = events.filter(e => e.t === 'progress').map(e => e.percent);
+        assert.ok(pcts.every((p, i) => i === 0 || p >= pcts[i - 1]), 'progress went backwards: ' + pcts);
+        assert.strictEqual(pcts[pcts.length - 1], 100);
+        const logs = events.filter(e => e.t === 'log').map(e => e.text).join('\n');
+        assert.ok(logs.includes('Sketch uses') && logs.includes('Writing at 0x00010000'), 'missing useful lines');
+        assert.ok(!logs.includes('-o /x/a.o'), 'compiler command lines should be hidden');
+        assert.ok(events.some(e => e.t === 'progress' && /Writing your program to the board/.test(e.label)));
+    });
+    await check('live build refuses bad input with a normal error', async () => {
+        const r = await request({ method: 'POST', url: '/api/build', body: { code: sketch, board: 'evil', mode: 'verify' } });
+        assert.strictEqual(r.status, 400);
+    });
+    await check('error lines with file paths stay visible', async () => {
+        const { isCommandLine } = require('../src/build');
+        assert.strictEqual(isCommandLine("/Users/a/cairo_sketch/cairo_sketch.ino:3:5: error: 'foo' was not declared in this scope"), false);
+        assert.strictEqual(isCommandLine('C:\\Users\\a\\cairo_sketch.ino: In function \'void setup()\':'), false);
+        assert.strictEqual(isCommandLine('"C:\\x\\xtensa-esp32s3-elf-g++" -c -Os a.cpp -o a.o'), true);
+    });
     await check('broken requests get a short answer, no details', async () => {
         const r = await request({ method: 'POST', url: '/api/upload', body: '{not json' });
         assert.strictEqual(r.status, 400);

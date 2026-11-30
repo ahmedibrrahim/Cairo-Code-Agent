@@ -36,12 +36,22 @@ module.exports = {
     /** The toolchain the agent installs on first run. Change a version here to upgrade. */
     TOOLCHAIN: {
         // Bumping this number makes every installed agent re-check its tools.
-        revision: 1,
+        // 2: added the warm-up compile.
+        revision: 2,
         arduinoCliVersion: '1.4.1',
         indexUrls: ['https://espressif.github.io/arduino-esp32/package_esp32_index.json'],
         cores: [
             { id: 'arduino:avr', version: '1.8.7', label: 'Arduino boards (Uno, Nano)' },
             { id: 'esp32:esp32', version: '2.0.16', label: 'ESP32 boards (Cairo Robot Kit, ESP32, ESP32-S3)' }
+        ],
+        // Compiled once at the end of setup, so the first Verify only compiles
+        // the learner's own program. The Cairo kit and the ESP32-S3 board share this board ID.
+        warmUp: [
+            {
+                fqbn: 'esp32:esp32:esp32s3:CDCOnBoot=cdc',
+                label: 'Cairo Robot Kit',
+                sketch: '#include <CairoRobot.h>\n#include <TFT_eSPI.h>\nTFT_eSPI tft = TFT_eSPI();\nvoid setup() {\n  Cairo.begin();\n  tft.init();\n}\nvoid loop() {\n}\n'
+            }
         ]
     },
 
@@ -60,7 +70,7 @@ module.exports = {
 
     LIMITS: {
         maxSketchBytes: 512 * 1024,       // generated sketches are a few KB
-        compileTimeoutMs: 5 * 60 * 1000,  // the first ESP32 compile can be slow
+        compileTimeoutMs: 15 * 60 * 1000, // the first ESP32 compile on a slow computer can take several minutes
         uploadTimeoutMs: 3 * 60 * 1000,
         listPortsTimeoutMs: 20 * 1000
     }

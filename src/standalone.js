@@ -10,10 +10,12 @@ const { Toolchain } = require('./toolchain');
 const { createServer } = require('./server');
 const { createLog } = require('./log');
 const paths = require('./paths');
+const processes = require('./processes');
 
 async function main() {
     const dirs = paths.dataDirs();
     const log = createLog(dirs.logs);
+    processes.init(require('path').join(dirs.root, 'running.json'), log);
     const toolchain = new Toolchain({ dataRoot: dirs.root, log });
     toolchain.on('line', line => console.log('  ' + line));
 
@@ -28,7 +30,7 @@ async function main() {
     }
     log.info('Tools:', toolchain.status.label, toolchain.status.error || '');
 
-    const quit = async () => { await server.close(); process.exit(0); };
+    const quit = async () => { await server.close(); processes.stopAll(); process.exit(0); };
     process.on('SIGINT', quit);
     process.on('SIGTERM', quit);
 }

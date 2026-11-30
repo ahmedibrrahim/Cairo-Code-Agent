@@ -9,8 +9,10 @@
  */
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, Notification } = require('electron');
+const processes = require('./processes');
 const config = require('./config');
 const { Toolchain } = require('./toolchain');
 const { createServer } = require('./server');
@@ -19,6 +21,7 @@ const paths = require('./paths');
 
 const ASSETS = path.join(__dirname, '..', 'assets');
 const isMac = process.platform === 'darwin';
+const REPO = 'https://github.com/ahmedibrrahim/Cairo-Code-Agent';
 
 if (!app.requestSingleInstanceLock()) {
     app.quit();                       // already running: the other copy opens its window
@@ -28,7 +31,7 @@ if (!app.requestSingleInstanceLock()) {
 
 function start() {
     let dirs, log, toolchain, server, tray = null;
-    let playgroundWin = null, setupWin = null;
+    let playgroundWin = null, setupWin = null, aboutWin = null;
     let quitting = false;
     let updateInfo = null;
 
@@ -43,6 +46,7 @@ function start() {
             e.preventDefault();
             const s = server; server = null;
             try { await s.close(); } catch (err) { /* quitting anyway */ }
+            processes.stopAll();              // nothing keeps running after the app
             app.quit();
         }
     });
@@ -71,6 +75,9 @@ function start() {
         dirs = paths.dataDirs();          // tools live in a simple path (see paths.js); Electron keeps its own files in userData
         log = createLog(dirs.logs);
         log.info('Starting', config.APP_NAME, config.VERSION, process.platform, process.arch);
+        // Stops anything left running if the app was force-quit last time (for example a serial monitor holding the port).
+        processes.init(path.join(dirs.root, 'running.json'), log);
+        buildMenu();
 
         if (isMac && app.dock) app.dock.setIcon(path.join(ASSETS, 'icon.png'));
 
@@ -114,9 +121,9 @@ function start() {
         setupWin = new BrowserWindow({
             width: 560, height: 520, resizable: false, maximizable: false, fullscreenable: false,
             title: config.APP_NAME + ' - Setup', icon: path.join(ASSETS, 'icon.png'), show: false,
-            autoHideMenuBar: true,
             webPreferences: { preload: path.join(__dirname, 'ui', 'preload-setup.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
         });
+        if (!isMac) setupWin.removeMenu();
         setupWin.loadFile(path.join(__dirname, 'ui', 'setup.html'));
         setupWin.once('ready-to-show', () => setupWin.show());
         setupWin.on('closed', () => { setupWin = null; });
@@ -149,7 +156,7 @@ function start() {
         playgroundWin = new BrowserWindow({
             width: 1366, height: 860, minWidth: 900, minHeight: 600,
             title: 'Cairo Coding Playground', icon: path.join(ASSETS, 'icon.png'), show: false,
-            autoHideMenuBar: true, backgroundColor: '#ffffff',
+            backgroundColor: '#ffffff',
             webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
         });
         playgroundWin.loadURL('http://127.0.0.1:' + server.port + '/');
@@ -205,6 +212,7 @@ function start() {
             { type: 'separator' },
             { label: 'Open Cairo Coding Playground', click: () => openPlayground() },
             { label: 'Open Online Playground in Browser', click: () => shell.openExternal(config.ONLINE_PLAYGROUND_URL) },
+            { label: 'Help & About…', click: () => openAbout() },
             { type: 'separator' },
             { label: 'Start at Login', type: 'checkbox', checked: login, click: item => setStartAtLogin(item.checked) },
             { label: 'Repair Tools…', click: () => repairTools() },
@@ -219,7 +227,115 @@ function start() {
     function setStartAtLogin(on) {
         app.setLoginItemSettings({ openAtLogin: on, openAsHidden: true, args: ['--hidden'] });
         updateTray();
+        buildMenu();
     }
+
+    function startsAtLogin() {
+        return app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+    }
+
+    /* ---------------- The app menu ---------------- */
+
+    function buildMenu() {
+        const login = { label: 'Start at Login', type: 'checkbox', checked: startsAtLogin(), click: item => setStartAtLogin(item.checked) };
+        const updates = { label: 'Check for Updates…', click: () => checkForUpdate(true) };
+        const about = { label: 'About ' + config.APP_NAME, click: () => openAbout() };
+        const template = [];
+        if (isMac) {
+            template.push({
+                label: config.APP_NAME,
+                submenu: [about, updates, { type: 'separator' }, login, { type: 'separator' },
+                    { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+                    { type: 'separator' }, { label: 'Quit ' + config.APP_NAME, accelerator: 'Cmd+Q', click: () => { quitting = true; app.quit(); } }]
+            });
+        }
+        template.push({
+            label: 'File',
+            submenu: [
+                { label: 'Open Cairo Coding Playground', accelerator: 'CmdOrCtrl+Shift+P', click: () => openPlayground() },
+                { label: 'Open Online Playground in Browser', click: () => shell.openExternal(config.ONLINE_PLAYGROUND_URL) },
+                { type: 'separator' },
+                { role: 'close', label: 'Close Window' },
+                ...(isMac ? [] : [{ type: 'separator' }, { label: 'Quit', accelerator: 'Ctrl+Q', click: () => { quitting = true; app.quit(); } }])
+            ]
+        });
+        template.push({ role: 'editMenu' });           // copy, paste, undo: needed for keyboard shortcuts on macOS
+        template.push({
+            label: 'View',
+            submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+                { type: 'separator' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'toggleDevTools' }]
+        });
+        template.push({
+            label: 'Tools',
+            submenu: [
+                { label: 'Repair Tools…', click: () => repairTools() },
+                { label: 'Open Logs Folder', click: () => shell.openPath(dirs.logs) },
+                { label: 'Open Tools Folder', click: () => shell.openPath(dirs.root) },
+                ...(isMac ? [] : [{ type: 'separator' }, login])
+            ]
+        });
+        template.push({ role: 'windowMenu' });
+        template.push({
+            role: 'help',
+            submenu: [
+                { label: config.APP_NAME + ' Help', accelerator: isMac ? 'Cmd+?' : 'F1', click: () => openAbout() },
+                { label: 'User Guide', click: () => shell.openExternal(REPO + '#everyday-use') },
+                { label: 'Troubleshooting', click: () => shell.openExternal(REPO + '#troubleshooting') },
+                { type: 'separator' },
+                { label: 'Visit makesomestuff.org', click: () => shell.openExternal('https://makesomestuff.org') },
+                { label: 'Report a Problem…', click: () => shell.openExternal(REPO + '/issues') },
+                { label: 'Source Code', click: () => shell.openExternal(REPO) },
+                ...(isMac ? [] : [{ type: 'separator' }, updates, about])
+            ]
+        });
+        Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+    }
+
+    /* ---------------- Help & About window ---------------- */
+
+    function openAbout() {
+        if (aboutWin) { aboutWin.show(); aboutWin.focus(); return; }
+        aboutWin = new BrowserWindow({
+            width: 680, height: 760, minWidth: 520, minHeight: 480, maximizable: false, fullscreenable: false,
+            title: 'About ' + config.APP_NAME, icon: path.join(ASSETS, 'icon.png'), show: false, backgroundColor: '#F3F8F8',
+            webPreferences: { preload: path.join(__dirname, 'ui', 'preload-about.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
+        });
+        if (!isMac) aboutWin.removeMenu();
+        aboutWin.loadFile(path.join(__dirname, 'ui', 'about.html'));
+        aboutWin.once('ready-to-show', () => aboutWin.show());
+        aboutWin.on('closed', () => { aboutWin = null; });
+    }
+
+    function libraryVersions() {
+        const dir = paths.librariesDir();
+        try {
+            return fs.readdirSync(dir).map(name => {
+                let version = '';
+                try { version = (fs.readFileSync(path.join(dir, name, 'library.properties'), 'utf8').match(/^version=(.*)$/m) || [])[1] || ''; } catch (e) { /* no file */ }
+                return { name, version: version.trim() };
+            }).filter(l => !l.name.startsWith('.'));
+        } catch (e) { return []; }
+    }
+
+    ipcMain.handle('about:get', () => ({
+        name: config.APP_NAME,
+        version: config.VERSION,
+        port: server ? server.port : null,
+        status: toolchain ? toolchain.status : null,
+        arduinoCli: config.TOOLCHAIN.arduinoCliVersion,
+        cores: config.TOOLCHAIN.cores,
+        libraries: libraryVersions(),
+        dataFolder: dirs ? dirs.root : '',
+        update: updateInfo,
+        platform: process.platform + ' ' + process.arch
+    }));
+    ipcMain.handle('about:open', (e, what) => {
+        if (what === 'playground') return openPlayground();
+        if (what === 'online') return shell.openExternal(config.ONLINE_PLAYGROUND_URL);
+        if (what === 'logs') return shell.openPath(dirs.logs);
+        if (what === 'tools') return shell.openPath(dirs.root);
+        if (what === 'updates') return checkForUpdate(true);
+    });
 
     async function repairTools() {
         const r = await dialog.showMessageBox({
@@ -237,25 +353,38 @@ function start() {
     // Unsigned apps can't update themselves on macOS, so the app just tells
     // the learner when a new version is out and opens the download page.
 
-    async function checkForUpdate() {
+    async function checkForUpdate(manual) {
         try {
             const res = await fetch('https://api.github.com/repos/ahmedibrrahim/Cairo-Code-Agent/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'cairo-code-agent' }
             });
-            if (!res.ok) return;
+            if (!res.ok) {
+                // 404: no published release yet, so this is the newest version.
+                if (manual) dialog.showMessageBox(res.status === 404
+                    ? { type: 'info', message: 'You have the latest version', detail: config.APP_NAME + ' ' + config.VERSION + ' is up to date.' }
+                    : { type: 'warning', message: 'Could not check for updates', detail: 'Please try again later.' });
+                return;
+            }
             const rel = await res.json();
             const latest = String(rel.tag_name || '').replace(/^v/, '');
             if (latest && newer(latest, config.VERSION)) {
                 updateInfo = { version: latest, url: rel.html_url || config.DOWNLOAD_URL };
                 log.info('New version available:', latest);
                 updateTray();
-                if (Notification.isSupported()) {
+                if (manual) {
+                    const r = await dialog.showMessageBox({ type: 'info', buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1, message: 'Cairo Code Agent ' + latest + ' is available', detail: 'You have version ' + config.VERSION + '. Download the new version and install it over this one. Your tools stay installed.' });
+                    if (r.response === 0) shell.openExternal(updateInfo.url);
+                } else if (Notification.isSupported()) {
                     const n = new Notification({ title: 'Cairo Code Agent ' + latest + ' is available', body: 'Click to download the new version.', icon: path.join(ASSETS, 'icon.png') });
                     n.on('click', () => shell.openExternal(updateInfo.url));
                     n.show();
                 }
             }
-        } catch (e) { /* offline: try next time */ }
+            else if (manual) dialog.showMessageBox({ type: 'info', message: 'You have the latest version', detail: config.APP_NAME + ' ' + config.VERSION + ' is up to date.' });
+        } catch (e) {
+            // Offline: try next time.
+            if (manual) dialog.showMessageBox({ type: 'warning', message: 'Could not check for updates', detail: 'Check your internet connection and try again.' });
+        }
     }
 
     function newer(a, b) {

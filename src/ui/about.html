@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>About Cairo Code Agent</title>
+<!--
+  Cairo Code Agent - "Help & About" window
+  Same look as the Cairo Coding Playground's About & Help window.
+  Edit the text below to change what it shows.
+-->
+<style>
+  @font-face { font-family: 'Inter Variable'; src: url('fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Space Grotesk Variable'; src: url('fonts/space-grotesk-latin-wght-normal.woff2') format('woff2'); font-weight: 300 700; }
+  @font-face { font-family: 'JetBrains Mono Variable'; src: url('fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; }
+
+  :root {
+    --c-brand: #00A99D; --c-brand-600: #008F85; --c-brand-700: #007A72; --c-brand-100: #D5F1EE; --c-brand-50: #EBF8F7;
+    --c-ink: #08282B; --c-ink-2: #0C3A3E; --c-ink-3: #12504F;
+    --c-accent: #FF6A3D;
+    --c-bg: #F3F8F8; --c-surface: #FFFFFF; --c-border: #DAE6E5; --c-border-strong: #C3D6D5; --c-text: #10292B; --c-muted: #5A7274;
+    --c-danger: #D92D20; --c-warn: #B54708;
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px;
+    --font-ui: 'Inter Variable', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+    --font-display: 'Space Grotesk Variable', 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --pattern-star: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'><g fill='none' stroke='%2300A99D' stroke-opacity='.16' stroke-width='1'><path d='M11 11H33V33H11Z'/><path d='M22 3L41 22L22 41L3 22Z'/></g></svg>");
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--c-bg); }
+  body { font-family: var(--font-ui); color: var(--c-text); font-size: 14px; line-height: 1.55; }
+
+  /* Header band, like the playground's header */
+  .band { background: var(--c-ink) var(--pattern-star); color: #fff; padding: 12px 22px; display: flex; align-items: center; justify-content: space-between; }
+  .band span { font-family: var(--font-display); font-weight: 700; letter-spacing: .01em; }
+  .band .ver { font-family: var(--font-mono); font-size: 12px; color: #9FE3DC; font-weight: 500; }
+
+  .cairo-help { padding: 18px 22px 20px; background: var(--c-surface); max-width: 760px; margin: 0 auto; min-height: calc(100vh - 46px); }
+  .cairo-help a { color: var(--c-brand-700); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--c-brand-100); }
+  .cairo-help a:hover { border-bottom-color: var(--c-brand); }
+
+  .ch-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+  .ch-hero img { width: 56px; height: 56px; border-radius: 16px; }
+  .ch-title { font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+  .ch-by { color: var(--c-muted); font-size: 13px; font-weight: 600; }
+  .ch-lead { margin: 0 0 6px; }
+  .cairo-help h3 { margin: 18px 0 8px; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--c-ink-3); }
+
+  .ch-steps { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  .ch-steps li { position: relative; padding: 5px 0 5px 36px; counter-increment: step; }
+  .ch-steps li::before { content: counter(step); position: absolute; left: 0; top: 4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--c-brand); color: #fff; font-size: 12px; font-weight: 800; }
+  .ch-note { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--c-brand-50); color: var(--c-ink-3); font-size: 12.5px; }
+
+  .ch-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .ch-grid.three { grid-template-columns: repeat(3, 1fr); }
+  .ch-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--c-border); border-radius: var(--r-md); background: var(--c-bg); }
+  .ch-card b { font-size: 13.5px; }
+  .ch-card span { color: var(--c-muted); font-size: 12.5px; line-height: 1.45; }
+  .ch-card .kicker { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-brand-700); }
+  .ch-card.c2 .kicker { color: #2F5FB0; } .ch-card.c3 .kicker { color: #C2451F; }
+  .ch-card button { align-self: flex-start; margin-top: 8px; }
+
+  .ch-tips { margin: 0; padding-left: 18px; }
+  .ch-tips li { margin: 4px 0; }
+  kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--c-border-strong); border-bottom-width: 2px; border-radius: 6px; background: var(--c-surface); font-family: var(--font-mono); font-size: 11.5px; }
+
+  /* Live status */
+  .status { border: 1px solid var(--c-border); border-radius: var(--r-md); overflow: hidden; }
+  .status-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--c-brand-50); border-bottom: 1px solid var(--c-border); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c-brand); flex: none; }
+  .dot.busy { background: #F5A524; } .dot.error { background: var(--c-danger); }
+  .status-head b { font-size: 13.5px; }
+  .status-head span { color: var(--c-muted); font-size: 12.5px; }
+  .status table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .status td { padding: 6px 12px; border-top: 1px solid var(--c-border); vertical-align: top; }
+  .status tr:first-child td { border-top: 0; }
+  .status td:first-child { color: var(--c-muted); width: 34%; white-space: nowrap; }
+  .status code { font-family: var(--font-mono); font-size: 11.5px; color: var(--c-ink-3); word-break: break-all; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { font-family: var(--font-mono); font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--c-bg); border: 1px solid var(--c-border); color: var(--c-ink-3); }
+
+  button { font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--c-brand); background: var(--c-surface); color: var(--c-brand-700); cursor: pointer; }
+  button:hover { background: var(--c-brand-50); }
+  button.primary { background: var(--c-brand); color: #fff; }
+  button.primary:hover { background: var(--c-brand-600); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+  .ch-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .cairo-help .ch-links a { padding: 6px 12px; border: 1px solid var(--c-brand); border-radius: 999px; font-size: 12.5px; }
+  .cairo-help .ch-links a:first-child { background: var(--c-brand); color: #fff; }
+  .ch-credits { margin: 0; color: var(--c-muted); font-size: 12.5px; }
+  .ch-footer { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--c-border); color: var(--c-muted); font-size: 12px; text-align: center; }
+
+  @media (max-width: 600px) { .ch-grid, .ch-grid.three { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="band"><span>About &amp; Help</span><span class="ver" id="ver"></span></div>
+
+<div class="cairo-help">
+
+  <!-- ---------- Hero ---------- -->
+  <div class="ch-hero">
+    <img src="mss-logo.png" alt="Make Some Stuff logo">
+    <div>
+      <div class="ch-title">Cairo Code Agent</div>
+      <div class="ch-by">by <a href="https://makesomestuff.org" target="_blank" rel="noopener">Make Some Stuff</a></div>
+    </div>
+  </div>
+  <p class="ch-lead">The desktop companion of the <b>Cairo Coding Playground</b>. It turns your blocks into a working program on the
+    <b>Cairo Robot Kit</b>, ESP32 and Arduino boards: it compiles the code, uploads it over USB, and shows what your board prints in the Serial Monitor.</p>
+
+  <!-- ---------- Live status ---------- -->
+  <h3>Status</h3>
+  <div class="status">
+    <div class="status-head"><div class="dot" id="dot"></div><b id="state">Checking…</b><span id="stateDetail"></span></div>
+    <table>
+      <tr><td>Listening on</td><td><code id="addr">…</code> <span style="color:var(--c-muted)">(this computer only)</span></td></tr>
+      <tr><td>Arduino CLI</td><td><span class="chips" id="cli"></span></td></tr>
+      <tr><td>Board tools</td><td><span class="chips" id="cores"></span></td></tr>
+      <tr><td>Bundled libraries</td><td><span class="chips" id="libs"></span></td></tr>
+      <tr><td>Tools folder</td><td><code id="folder">…</code></td></tr>
+    </table>
+  </div>
+  <div class="row">
+    <button class="primary" data-open="playground">Open Cairo Coding Playground</button>
+    <button data-open="online">Online playground</button>
+    <button data-open="updates">Check for updates</button>
+    <button data-open="logs">Open logs folder</button>
+  </div>
+
+  <!-- ---------- How it works ---------- -->
+  <h3>How it works</h3>
+  <div class="ch-grid three">
+    <div class="ch-card c2"><span class="kicker">1 · The playground</span><b>Blocks → Arduino code</b><span>Snap blocks together. The playground writes the matching Arduino code for your board.</span></div>
+    <div class="ch-card"><span class="kicker">2 · This app</span><b>Compile &amp; upload</b><span>Cairo Code Agent compiles the code with the bundled Arduino CLI and libraries.</span></div>
+    <div class="ch-card c3"><span class="kicker">3 · Your board</span><b>Runs your program</b><span>The program goes over the USB cable to your Cairo kit, ESP32 or Arduino.</span></div>
+  </div>
+
+  <!-- ---------- Two ways to code ---------- -->
+  <h3>Two ways to code</h3>
+  <div class="ch-grid">
+    <div class="ch-card"><b>💻 Offline</b><span>The playground runs inside this app's own window. No internet needed after setup.</span></div>
+    <div class="ch-card"><b>🌐 Online</b><span>Use the playground on makesomestuff.org in Chrome or Edge. Keep this app running and click <b>Allow</b> if the browser asks to connect to apps on your computer.</span></div>
+  </div>
+
+  <!-- ---------- Get started ---------- -->
+  <h3>Get started</h3>
+  <ol class="ch-steps">
+    <li>Plug your board into the computer with a USB cable.</li>
+    <li>Open the playground, then <b>List Boards</b> to pick your kit or board.</li>
+    <li><b>List COM Port</b> to pick the port your board is plugged into.</li>
+    <li><b>Verify Code</b> to check your program. Watch the progress bar and the output panel.</li>
+    <li><b>Upload</b> to send it to your board, and open the <b>Serial Monitor</b> to see its messages.</li>
+  </ol>
+  <p class="ch-note">Closing the playground window keeps Cairo Code Agent running in the menu bar (Mac) or the system tray (Windows, Linux), so the online playground can still use it. Use <b>Quit</b> in its menu to stop it.</p>
+
+  <!-- ---------- Tips ---------- -->
+  <h3>Handy tips</h3>
+  <ul class="ch-tips">
+    <li>You can leave the <b>Serial Monitor</b> on while you upload: it pauses by itself and comes back after the upload.</li>
+    <li>The first Verify for a new board compiles the board's core files, so it takes longer. After that only your program is compiled.</li>
+    <li>Tick <b>Detailed compilation</b> under the code panel to see every compiler command in the output.</li>
+    <li>ESP32 board won't take the upload? Hold its <b>BOOT</b> button while you press Upload, then let go.</li>
+    <li>Turn on <b>Start at Login</b> in the menu so the online playground always finds the agent.</li>
+    <li>Something broken? <b>Tools → Repair Tools…</b> downloads the board tools again.</li>
+  </ul>
+
+  <!-- ---------- Links ---------- -->
+  <div class="ch-links">
+    <a href="https://makesomestuff.org" target="_blank" rel="noopener">makesomestuff.org</a>
+    <a href="https://github.com/ahmedibrrahim/Cairo-Code-Agent#everyday-use" target="_blank" rel="noopener">User guide</a>
+    <a href="https://github.com/ahmedibrrahim/Cairo-Code-Agent#troubleshooting" target="_blank" rel="noopener">Troubleshooting</a>
+    <a href="https://github.com/ahmedibrrahim/Cairo-Code-Agent/issues" target="_blank" rel="noopener">Report a problem</a>
+    <a href="https://github.com/ahmedibrrahim/Cairo-Code-Agent" target="_blank" rel="noopener">Source code</a>
+  </div>
+
+  <!-- ---------- Credits ---------- -->
+  <h3>Credits</h3>
+  <p class="ch-credits">Cairo Code Agent is powered by the
+    <a href="https://github.com/arduino/arduino-cli" target="_blank" rel="noopener">Arduino CLI</a>, the
+    <a href="https://github.com/espressif/arduino-esp32" target="_blank" rel="noopener">Arduino core for ESP32</a> by Espressif, the
+    <a href="https://github.com/arduino/ArduinoCore-avr" target="_blank" rel="noopener">Arduino AVR core</a>,
+    <a href="https://github.com/Bodmer/TFT_eSPI" target="_blank" rel="noopener">TFT_eSPI</a> by Bodmer,
+    <a href="https://github.com/madhephaestus/ESP32Servo" target="_blank" rel="noopener">ESP32Servo</a>,
+    <a href="https://github.com/arduino-libraries/Servo" target="_blank" rel="noopener">Servo</a>,
+    <a href="https://www.electronjs.org/" target="_blank" rel="noopener">Electron</a>,
+    <a href="https://expressjs.com/" target="_blank" rel="noopener">Express</a> and
+    <a href="https://socket.io/" target="_blank" rel="noopener">Socket.IO</a>.
+    The offline playground is built on <a href="https://github.com/BlocklyDuino/BlocklyDuino-v2" target="_blank" rel="noopener">BlocklyDuino v2</a>
+    and Google's <a href="https://developers.google.com/blockly" target="_blank" rel="noopener">Blockly</a>. Thank you all.</p>
+  <p class="ch-footer">Developed with ❤️ by Make Some Stuff · GNU GPL v3</p>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const chip = text => { const s = document.createElement('span'); s.className = 'chip'; s.textContent = text; return s; };
+  const fill = (id, items) => { const el = $(id); el.textContent = ''; items.forEach(t => el.appendChild(chip(t))); };
+
+  async function refresh() {
+    const info = await window.cairoAbout.get();
+    $('ver').textContent = 'Version ' + info.version;
+    $('addr').textContent = info.port ? 'http://127.0.0.1:' + info.port : 'not started';
+    fill('cli', [info.arduinoCli]);
+    fill('cores', info.cores.map(c => c.id + ' ' + c.version));
+    fill('libs', info.libraries.map(l => l.name + (l.version ? ' ' + l.version : '')));
+    $('folder').textContent = info.dataFolder;
+
+    const s = info.status || {};
+    const dot = $('dot');
+    dot.className = 'dot' + (s.state === 'ready' ? '' : s.state === 'error' ? ' error' : ' busy');
+    $('state').textContent = s.state === 'ready' ? 'Ready' : s.state === 'installing' ? 'Installing the tools' : s.state === 'error' ? 'Setup problem' : 'Checking the tools';
+    $('stateDetail').textContent = s.state === 'installing' ? '(' + s.step + ' of ' + s.total + ') ' + (s.label || '')
+      : s.state === 'error' ? 'Use Tools → Repair Tools…' : info.update ? 'Version ' + info.update.version + ' is available' : 'Verify, Upload and the Serial Monitor are available.';
+  }
+
+  document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => window.cairoAbout.open(b.dataset.open)));
+  refresh();
+  window.addEventListener('focus', refresh);
+</script>
+</body>
+</html>

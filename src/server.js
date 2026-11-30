@@ -21,16 +21,15 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { spawn } = require('child_process');
 const config = require('./config');
 const paths = require('./paths');
-const { stopProcess } = require('./toolchain');
+const processes = require('./processes');
+const build = require('./build');
 
 /* ------------------------------------------------------------------ */
 /* Checks                                                               */
 /* ------------------------------------------------------------------ */
 const PORT_NAME = /^(\/dev\/[A-Za-z0-9._\-]{1,64}|COM[0-9]{1,3})$/;
-const SKETCH = 'cairo_sketch';
 
 function hostAllowed(host, port) {
     if (!host) return false;
@@ -93,7 +92,7 @@ class Monitor {
         this.baud = baud;
         this.socket = socket;
         const args = ['--config-file', this.tc.dirs.config, 'monitor', '-p', port, '--config', 'baudrate=' + baud, '--quiet'];
-        const proc = spawn(this.tc.cli, args, { windowsHide: true });
+        const proc = processes.start(this.tc.cli, args, { kind: 'serial monitor' });
         proc.on('error', err => this.tell('serial-data', '[monitor] Could not start: ' + err.message + '\n'));
         this.proc = proc;
         this.log.info('Serial monitor started on', port, 'at', baud);
@@ -115,12 +114,12 @@ class Monitor {
         this.log.info('Serial monitor stopped (' + (reason || 'stop') + ')');
         return new Promise(resolve => {
             if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
-            const t = setTimeout(() => { try { proc.kill('SIGKILL'); } catch (e) { } resolve(); }, 3000);
+            const t = setTimeout(() => { processes.stop(proc); resolve(); }, 3000);
             proc.once('close', () => {
                 clearTimeout(t);
                 setTimeout(resolve, process.platform === 'win32' ? 500 : 200);   // let the system release the port
             });
-            stopProcess(proc, true);
+            processes.stop(proc, true);
         });
     }
 }
@@ -164,7 +163,7 @@ function createServer({ toolchain, log }) {
 
     // Tells the playground that this is the agent, and whether its tools are ready.
     app.get('/api/health', (req, res) => {
-        res.json({ app: config.APP_ID, name: config.APP_NAME, version: config.VERSION, port, toolchain: toolchain.status });
+        res.json({ app: config.APP_ID, name: config.APP_NAME, version: config.VERSION, port, toolchain: toolchain.status, features: ['build-stream'] });
     });
 
     // Serial ports of the connected boards.
@@ -198,67 +197,100 @@ function createServer({ toolchain, log }) {
     app.get('/list-ports', (req, res) => portsHandler(req, res, true));     // older playground versions
 
     // Verify (compile) or Upload (compile + upload).
-    async function uploadHandler(req, res) {
-        const body = req.body || {};
-        const code = body.code, board = body.board, mode = body.mode === 'upload' ? 'upload' : 'verify';
-        const target = body.port;
+    let currentChild = null;           // the running arduino-cli, so a job can be cancelled
 
-        if (typeof code !== 'string' || !code.trim()) return res.status(400).send('There is no program to send.');
-        if (Buffer.byteLength(code) > config.LIMITS.maxSketchBytes) return res.status(400).send('The program is too big.');
-        if (!config.BOARDS.includes(board)) return res.status(400).send('Unknown board: ' + String(board).slice(0, 60));
-        if (mode === 'upload' && !PORT_NAME.test(String(target || ''))) {
-            return res.status(400).send("No valid port selected. Choose your board's port with 'List COM Port'.");
+    /** Checks a request. Returns an error { status, text } or the clean job. */
+    function checkJob(body) {
+        body = body || {};
+        const job = { code: body.code, board: body.board, mode: body.mode === 'upload' ? 'upload' : 'verify', port: body.port, verbose: body.verbose === true };
+        if (typeof job.code !== 'string' || !job.code.trim()) return { status: 400, text: 'There is no program to send.' };
+        if (Buffer.byteLength(job.code) > config.LIMITS.maxSketchBytes) return { status: 400, text: 'The program is too big.' };
+        if (!config.BOARDS.includes(job.board)) return { status: 400, text: 'Unknown board: ' + String(job.board).slice(0, 60) };
+        if (job.mode === 'upload' && !PORT_NAME.test(String(job.port || ''))) {
+            return { status: 400, text: "No valid port selected. Choose your board's port with 'List COM Port'." };
         }
-        if (!toolchain.ready) return res.status(503).send('The Cairo tools are still being installed. Please wait until Cairo Code Agent says it is ready.');
-        if (busy) return res.status(409).send('Cairo Code Agent is busy with another Verify or Upload. Try again in a moment.');
+        if (!toolchain.ready) return { status: 503, text: 'The Cairo tools are still being installed. Please wait until Cairo Code Agent says it is ready.' };
+        if (busy) return { status: 409, text: 'Cairo Code Agent is busy with another Verify or Upload. Try again in a moment.' };
+        return { job };
+    }
 
+    /** Runs one job (only one at a time), pausing the serial monitor around an upload. */
+    async function run(job, emit) {
         busy = true;
+        const started = Date.now();
         let resumeMonitor = null;
+        log.info((job.mode === 'upload' ? 'Upload' : 'Verify') + ' started for', job.board, job.mode === 'upload' ? 'on ' + job.port : '');
         try {
-            const sketchDir = path.join(toolchain.dirs.work, SKETCH);
-            fs.mkdirSync(sketchDir, { recursive: true });
-            fs.writeFileSync(path.join(sketchDir, SKETCH + '.ino'), code);
-
-            log.info((mode === 'upload' ? 'Upload' : 'Verify') + ' for', board, mode === 'upload' ? 'on ' + target : '');
-            const compiled = await toolchain.run(['compile', '--fqbn', board, '--build-path', toolchain.dirs.build, sketchDir], { timeoutMs: config.LIMITS.compileTimeoutMs });
-            const compileText = (compiled.stdout + '\n' + compiled.stderr).trim();
-            if (compiled.code !== 0) {
-                res.setHeader('X-Cairo-Step', 'compile');
-                res.setHeader('X-Cairo-Hint', compiled.timedOut ? 'Compiling took too long.' : hintFor('compile', compileText));
-                return res.status(500).send(compileText || 'Compiling failed.');
-            }
-            if (mode === 'verify') return res.send(compileText);
-
-            // The serial monitor holds the port: pause it for the upload.
-            if (monitor.running) {
-                resumeMonitor = { port: monitor.port, baud: monitor.baud, socket: monitor.socket };
-                monitor.tell('serial-data', '\n--- Monitor paused for upload ---\n');
-                await monitor.stop('upload');
-            }
-
-            const uploaded = await toolchain.run(['upload', '-p', target, '--fqbn', board, '--input-dir', toolchain.dirs.build, sketchDir], { timeoutMs: config.LIMITS.uploadTimeoutMs });
-            const uploadText = (uploaded.stdout + '\n' + uploaded.stderr).trim();
-            if (uploaded.code !== 0) {
-                res.setHeader('X-Cairo-Step', 'upload');
-                res.setHeader('X-Cairo-Hint', uploaded.timedOut ? 'The upload took too long.' : hintFor('upload', uploadText, target));
-                return res.status(500).send(uploadText || 'Upload failed.');
-            }
-            return res.send(compileText + '\n\n' + uploadText);
+            const result = await build.runJob(toolchain, job, {
+                emit,
+                hintFor,
+                onSpawn: child => { currentChild = child; },
+                pauseMonitor: async say => {
+                    // The serial monitor holds the port: pause it for the upload.
+                    if (!monitor.running) return;
+                    resumeMonitor = { port: monitor.port, baud: monitor.baud, socket: monitor.socket };
+                    monitor.tell('serial-data', '\n--- Monitor paused for upload ---\n');
+                    say('Serial monitor paused for the upload.');
+                    await monitor.stop('upload');
+                }
+            });
+            const seconds = ((Date.now() - started) / 1000).toFixed(1);
+            if (result.ok) log.info((job.mode === 'upload' ? 'Upload' : 'Verify') + ' finished in ' + seconds + ' s');
+            else log.warn((job.mode === 'upload' ? 'Upload' : 'Verify') + ' failed at the ' + result.step + ' step after ' + seconds + ' s' + (result.timedOut ? ' (time limit)' : '') + ': ' + result.hint);
+            return result;
         } catch (e) {
             log.error('Verify/upload error:', e);
-            return res.status(500).send('Cairo Code Agent had a problem: ' + e.message);
+            return { ok: false, step: 'agent', hint: 'Cairo Code Agent had a problem: ' + e.message, output: '' };
         } finally {
             busy = false;
+            currentChild = null;
             if (resumeMonitor && resumeMonitor.socket && resumeMonitor.socket.connected) {
                 // Give the board a moment to restart, then reopen the monitor.
                 setTimeout(() => {
-                    if (!monitor.running) {
+                    if (!monitor.running && !busy) {
                         monitor.start(resumeMonitor.port, resumeMonitor.baud, resumeMonitor.socket);
                         monitor.tell('serial-data', '--- Monitor resumed ---\n');
                     }
                 }, 1500);
             }
         }
+    }
+
+    /**
+     * POST /api/build - live progress. Answers with one JSON object per line:
+     *   { t: "progress", percent, label }   { t: "log", text }
+     *   { t: "done", ok, step, hint }       (always the last line)
+     */
+    app.post('/api/build', async (req, res) => {
+        const checked = checkJob(req.body);
+        if (!checked.job) return res.status(checked.status).send(checked.text);
+        res.status(200);
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.flushHeaders();
+
+        let finished = false;
+        res.on('close', () => {
+            // The page was closed or reloaded: stop the work, nobody is waiting for it.
+            if (!finished && currentChild) { log.info('Page left during the job: stopping it.'); processes.stop(currentChild); }
+        });
+        const send = event => { if (!res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
+        const result = await run(checked.job, send);
+        finished = true;
+        send({ t: 'done', ok: result.ok, step: result.step, hint: result.hint || null });
+        res.end();
+    });
+
+    /** POST /api/upload - the same job, one answer at the end (for older playground versions). */
+    async function uploadHandler(req, res) {
+        const checked = checkJob(req.body);
+        if (!checked.job) return res.status(checked.status).send(checked.text);
+        const result = await run(checked.job, () => { });
+        if (result.ok) return res.send(result.output);
+        res.setHeader('X-Cairo-Step', result.step);
+        res.setHeader('X-Cairo-Hint', result.hint || '');
+        return res.status(500).send(result.output || result.hint || 'It did not work.');
     }
     app.post('/api/upload', uploadHandler);
     app.post('/upload', uploadHandler);                                     // older playground versions
@@ -328,12 +360,13 @@ function createServer({ toolchain, log }) {
     }
 
     async function close() {
+        if (currentChild) processes.stop(currentChild);
         await monitor.stop('quit');
         io.close();
         await new Promise(r => httpServer.close(() => r()));
     }
 
-    return { listen, close, get port() { return port; }, monitor };
+    return { listen, close, get port() { return port; }, get busy() { return busy; }, monitor };
 }
 
 module.exports = { createServer, hostAllowed, originAllowed, PORT_NAME };
