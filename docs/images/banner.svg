@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-label="Cairo Code Agent by Make Some Stuff">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08282B"/>
+      <stop offset="1" stop-color="#0C3A3E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.12" cy="0.1" r="0.7">
+      <stop offset="0" stop-color="#00A99D" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#00A99D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.92" cy="0.95" r="0.5">
+      <stop offset="0" stop-color="#FF6A3D" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FF6A3D" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="star" width="44" height="44" patternUnits="userSpaceOnUse">
+      <g fill="none" stroke="#00A99D" stroke-opacity="0.16" stroke-width="1">
+        <path d="M11 11H33V33H11Z"/>
+        <path d="M22 3L41 22L22 41L3 22Z"/>
+      </g>
+    </pattern>
+    <clipPath id="logoClip"><circle cx="128" cy="170" r="52"/></clipPath>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="340" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="340" rx="24" fill="url(#star)"/>
+  <rect width="1280" height="340" rx="24" fill="url(#glow)"/>
+  <rect width="1280" height="340" rx="24" fill="url(#glow2)"/>
+
+  <!-- logo -->
+  <circle cx="128" cy="170" r="58" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2"/>
+  <image href="data:image/png;base64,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" x="76" y="118" width="104" height="104" clip-path="url(#logoClip)"/>
+
+  <!-- title -->
+  <g font-family="'Space Grotesk','Inter','Segoe UI','Helvetica Neue',Arial,sans-serif">
+    <text x="218" y="150" font-size="52" font-weight="700" fill="#FFFFFF" letter-spacing="-1">Cairo Code Agent</text>
+    <text x="220" y="196" font-size="22" font-weight="500" fill="#9FE3DC">The desktop app that connects the playground to your board</text>
+    <text x="220" y="228" font-size="17" font-weight="500" fill="#9FE3DC" fill-opacity="0.75">Install once  →  verify and upload  →  watch the serial monitor</text>
+    <rect x="220" y="254" width="190" height="34" rx="17" fill="#00A99D"/>
+    <text x="315" y="277" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle" letter-spacing="0.5">by Make Some Stuff</text>
+  </g>
+
+  <!-- decorative flow: playground -> agent -> board -->
+  <g font-family="'Inter','Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="600" fill="#FFFFFF" filter="url(#shadow)">
+    <g transform="translate(930,46)">
+      <rect width="270" height="62" rx="14" fill="#3D7BE0"/>
+      <text x="22" y="28" font-size="13" font-weight="500" fill-opacity="0.8">BROWSER OR APP WINDOW</text>
+      <text x="22" y="49">Cairo Coding Playground</text>
+    </g>
+    <g transform="translate(930,139)">
+      <rect width="270" height="62" rx="14" fill="#00968B"/>
+      <text x="22" y="28" font-size="13" font-weight="500" fill-opacity="0.8">ON THIS COMPUTER</text>
+      <text x="22" y="49">Cairo Code Agent</text>
+    </g>
+    <g transform="translate(930,232)">
+      <rect width="270" height="62" rx="14" fill="#E5672C"/>
+      <text x="22" y="28" font-size="13" font-weight="500" fill-opacity="0.8">USB CABLE</text>
+      <text x="22" y="49">Cairo Kit · ESP32 · Arduino</text>
+    </g>
+  </g>
+  <g fill="none" stroke="#9FE3DC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.85">
+    <path d="M1065 112 V133"/><path d="M1058 126 L1065 133 L1072 126"/>
+    <path d="M1065 205 V226"/><path d="M1058 219 L1065 226 L1072 219"/>
+  </g>
+</svg>
