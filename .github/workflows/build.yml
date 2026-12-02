@@ -47,7 +47,7 @@ jobs:
 
     steps:
       - name: Get the agent code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Read the playground version
         id: platform
@@ -55,7 +55,7 @@ jobs:
         run: echo "ref=$(tr -d '[:space:]' < PLATFORM_VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Get the Cairo Coding Playground (for offline mode)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ahmedibrrahim/Cairo-Code-Platform
           ref: ${{ steps.platform.outputs.ref }}
