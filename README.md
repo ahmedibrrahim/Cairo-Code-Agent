@@ -206,7 +206,7 @@ The versions are pinned on purpose. Every learner gets the same, tested toolchai
 
 1. **Plug in** the board with a USB cable.
 2. **Open the playground**, offline from the agent or online on the website.
-3. **List COM Port** finds your board: it picks the port, and for the Cairo Robot Kit and other ESP32-S3 boards it also selects (or offers) the right board. You can always choose with **List Boards**.
+3. **Plug in your board and it's selected for you.** The agent tells the playground when a board is plugged in or out: the port is selected, and for the Cairo Robot Kit, ESP32-S3 boards and original Arduinos the board is selected too. A small notice in the corner says what happened. You can always choose by hand with **List Boards** and **List COM Port**.
 4. **Verify Code** checks the program. **Upload** sends it to the board. A progress bar under the code panel shows each step (finding libraries, compiling, writing to the board) and the output panel fills in live. Tick **Detailed compilation** to see every compiler command.
 5. **Serial Monitor** shows what the board prints. Choose the speed, clear or save the output, and switch to the **Plotter** to see numbers as live **Line**, **Bars**, **Gauges** or **X-Y** graphs. Leave it on while you upload: the agent pauses it and reopens it afterwards (waiting a few seconds for the board to come back if needed).
 
@@ -355,6 +355,7 @@ The agent listens on the **first free port of 47320–47329**, on `127.0.0.1` on
 | `POST /api/upload` | Body `{ code, board, mode, port }`. `mode` is `"verify"` or `"upload"`. Answers `200` with the output, `400` for invalid input, `403` for a refused website, `409` when busy, `503` while tools install, `500` with headers `X-Cairo-Step` (`compile` / `upload`) and `X-Cairo-Hint` (a plain-language tip) |
 | Socket.IO `start-monitor` `{ port, baud }` / `stop-monitor` | Start or stop the serial monitor |
 | Socket.IO `serial-data` | Serial output, as text |
+| Socket.IO `watch-ports` / `unwatch-ports` → `ports` | Board detection: while a playground is watching, the agent runs `arduino-cli board list --watch` and sends `{ ports }` (same format as `/api/ports`) whenever a board is plugged in or out |
 | Socket.IO `monitor-state` | `{ running, port, reason }` when the monitor starts, resumes after an upload, or closes |
 | `GET /socket.io/socket.io.min.js` | The Socket.IO client, served by the agent so the playground doesn't need a CDN |
 
