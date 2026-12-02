@@ -26,6 +26,7 @@ class Toolchain extends EventEmitter {
         this.libraries = paths.librariesDir();
         this.status = { state: 'checking', step: 0, total: 0, label: 'Checking the tools…', error: null };
         this.installing = null;
+        this.proxy = null;            // e.g. http://proxy.school.edu:8080 (see setProxy)
         this.writeConfig();
     }
 
@@ -51,6 +52,7 @@ class Toolchain extends EventEmitter {
             '  enabled: false',
             'network:',
             '  connection_timeout: "60s"',
+            ...(this.proxy ? ['  proxy: ' + q(this.proxy)] : []),
             '  cloud_api:',
             '    skip_board_detection_calls: true',
             'output:',
@@ -60,6 +62,12 @@ class Toolchain extends EventEmitter {
             ''
         ].join('\n');
         fs.writeFileSync(this.dirs.config, yaml);
+    }
+
+    /** Downloads go through this proxy (null = connect directly). */
+    setProxy(url) {
+        this.proxy = url || null;
+        this.writeConfig();
     }
 
     /**
@@ -164,7 +172,7 @@ class Toolchain extends EventEmitter {
         const onLine = line => this.emit('line', line);
         const fail = (label, r) => {
             const detail = r.timedOut ? 'It took too long.' : (r.stderr || r.stdout || '').trim().split('\n').slice(-6).join('\n');
-            const error = label + ' failed. Check your internet connection and try again.';
+            const error = label + ' failed. Check your internet connection and try again. If your school or work uses a proxy, set it in Network Settings.';
             this.setStatus({ state: 'error', error });
             this.log.error(error + (detail ? '\n' + detail : ''));
             return false;

@@ -31,8 +31,14 @@ function platformKey() {
 }
 
 /** The arduino-cli program to use. */
+/** True when running from the source code (npm start / npm run server), not the installed app. */
+function isDevelopment() {
+    return resourcesDir() === ROOT;
+}
+
 function arduinoCli() {
-    if (process.env.CAIRO_ARDUINO_CLI) return process.env.CAIRO_ARDUINO_CLI;    // developer override
+    // Developer override; the installed app always uses its own copy.
+    if (process.env.CAIRO_ARDUINO_CLI && isDevelopment()) return process.env.CAIRO_ARDUINO_CLI;
     const res = resourcesDir();
     const candidates = [
         path.join(res, 'bin', 'arduino-cli' + exe),                  // packaged app
@@ -48,7 +54,7 @@ function librariesDir() {
 
 /** The offline copy of the Cairo Coding Playground. */
 function platformDir() {
-    if (process.env.CAIRO_PLATFORM_DIR) return process.env.CAIRO_PLATFORM_DIR;
+    if (process.env.CAIRO_PLATFORM_DIR && isDevelopment()) return process.env.CAIRO_PLATFORM_DIR;
     const p = path.join(resourcesDir(), 'platform');
     return fs.existsSync(path.join(p, 'index.html')) ? p : null;
 }

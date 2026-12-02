@@ -43,6 +43,8 @@
   .ch-hero img { width: 56px; height: 56px; border-radius: 16px; }
   .ch-title { font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
   .ch-by { color: var(--c-muted); font-size: 13px; font-weight: 600; }
+  .beta { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--c-brand-50); color: var(--c-brand-700); font: 700 11px var(--font-ui); letter-spacing: .04em; vertical-align: middle; }
+  .ch-disclaimer { margin: 0; padding: 10px 12px; border: 1px solid var(--c-border); border-radius: var(--r-sm); background: var(--c-bg); color: var(--c-muted); font-size: 12px; line-height: 1.5; }
   .ch-lead { margin: 0 0 6px; }
   .cairo-help h3 { margin: 18px 0 8px; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--c-ink-3); }
 
@@ -103,12 +105,13 @@
   <div class="ch-hero">
     <img src="mss-logo.png" alt="Make Some Stuff logo">
     <div>
-      <div class="ch-title">Cairo Code Agent</div>
+      <div class="ch-title">Cairo Code Agent <span class="beta">Beta</span></div>
       <div class="ch-by">by <a href="https://makesomestuff.org" target="_blank" rel="noopener">Make Some Stuff</a></div>
     </div>
   </div>
   <p class="ch-lead">The desktop companion of the <b>Cairo Coding Playground</b>. It turns your blocks into a working program on the
     <b>Cairo Robot Kit</b>, ESP32 and Arduino boards: it compiles the code, uploads it over USB, and shows what your board prints in the Serial Monitor.</p>
+  <p class="ch-note">This is a <b>beta</b> version: it works, and we are still improving it, so you may find small problems. Please tell us with <b>Report a problem</b> below.</p>
 
   <!-- ---------- Live status ---------- -->
   <h3>Status</h3>
@@ -164,6 +167,8 @@
     <li>ESP32 board won't take the upload? Hold its <b>BOOT</b> button while you press Upload, then let go.</li>
     <li>Turn on <b>Start at Login</b> in the menu so the online playground always finds the agent.</li>
     <li>Something broken? <b>Tools → Repair Tools…</b> downloads the board tools again.</li>
+    <li>At school or work with a proxy? Set it in <b>Tools → Network Settings…</b>.</li>
+    <li>The playground's <b>Plotter</b> turns numbers your board prints into live graphs.</li>
   </ul>
 
   <!-- ---------- Links ---------- -->
@@ -189,6 +194,13 @@
     <a href="https://socket.io/" target="_blank" rel="noopener">Socket.IO</a>.
     The offline playground is built on <a href="https://github.com/BlocklyDuino/BlocklyDuino-v2" target="_blank" rel="noopener">BlocklyDuino v2</a>
     and Google's <a href="https://developers.google.com/blockly" target="_blank" rel="noopener">Blockly</a>. Thank you all.</p>
+  <!-- ---------- Disclaimer ---------- -->
+  <h3>Use at your own risk</h3>
+  <p class="ch-disclaimer">Cairo Code Agent and the Cairo Coding Playground are free beta software, provided “as is”, without any warranty.
+    Make Some Stuff is not responsible for any damage or loss that may come from using them, including damage to computers, boards,
+    robots or other hardware, lost work or data, or injury. Children should build and power electronics with an adult, and everyone
+    should follow the safety instructions of every part they use (batteries, motors, chargers). By using this software you accept these terms.
+    The full terms are in the GNU General Public License v3 (sections 15 and 16).</p>
   <p class="ch-footer">Developed with ❤️ by Make Some Stuff · GNU GPL v3</p>
 </div>
 

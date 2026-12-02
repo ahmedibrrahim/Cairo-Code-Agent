@@ -4,8 +4,14 @@
 #  1. Test build: GitHub > Actions > "Build installers" > "Run workflow".
 #     The installers appear at the bottom of the run page under "Artifacts".
 #  2. Release: push a tag like v1.0.0 (GitHub Desktop: History > right-click a
-#     commit > Create Tag, then Push). The installers are added to a DRAFT
-#     release; check it on the Releases page and press "Publish release".
+#     commit > Create Tag, then Push). The installers and their SHA-256
+#     checksums are added to a DRAFT release; check it on the Releases page,
+#     tick "Set as a pre-release" while in beta, and press "Publish release".
+#
+# The offline playground inside the app comes from the Cairo-Code-Platform
+# repository, at the version written in the PLATFORM_VERSION file (a tag such
+# as v1.0.0, or "main" for the newest). Use a tag for releases, so every build
+# of a version contains exactly the same playground.
 
 name: Build installers
 
@@ -43,10 +49,16 @@ jobs:
       - name: Get the agent code
         uses: actions/checkout@v4
 
+      - name: Read the playground version
+        id: platform
+        shell: bash
+        run: echo "ref=$(tr -d '[:space:]' < PLATFORM_VERSION)" >> "$GITHUB_OUTPUT"
+
       - name: Get the Cairo Coding Playground (for offline mode)
         uses: actions/checkout@v4
         with:
           repository: ahmedibrrahim/Cairo-Code-Platform
+          ref: ${{ steps.platform.outputs.ref }}
           path: Cairo-Code-Platform
 
       - name: Set up Node.js
@@ -82,6 +94,23 @@ jobs:
             npx electron-builder ${{ matrix.target }} --publish never
           fi
 
+      - name: Make SHA-256 checksums
+        shell: bash
+        run: |
+          cd dist
+          shopt -s nullglob
+          files=(*.dmg *.zip *.exe *.AppImage *.deb)
+          if command -v sha256sum >/dev/null; then sha256sum "${files[@]}" > "SHA256SUMS-${{ matrix.name }}.txt"
+          else shasum -a 256 "${files[@]}" > "SHA256SUMS-${{ matrix.name }}.txt"; fi
+          cat "SHA256SUMS-${{ matrix.name }}.txt"
+
+      - name: Add the checksums to the draft release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${GITHUB_REF_NAME}" "dist/SHA256SUMS-${{ matrix.name }}.txt" --clobber --repo "${GITHUB_REPOSITORY}"
+
       - name: Keep the installers (test builds)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
@@ -89,6 +118,7 @@ jobs:
           name: Cairo-Code-Agent-${{ matrix.name }}
           retention-days: 14
           path: |
+            dist/SHA256SUMS-*.txt
             dist/*.dmg
             dist/*.zip
             dist/*.exe

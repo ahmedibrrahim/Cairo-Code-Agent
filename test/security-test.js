@@ -151,6 +151,7 @@ async function main() {
     await check('live build streams progress and ends with "done"', async () => {
         const realRun = toolchain.run;
         toolchain.run = async (args, opts) => {
+            if (args[0] === 'board') return realRun(args, opts);
             if (args[0] === 'compile') {
                 ['Detecting libraries used...', 'Compiling sketch...', '/usr/bin/xtensa-esp32s3-elf-g++ -c -Os -I/x /x/cairo_sketch.ino.cpp -o /x/a.o',
                     'Compiling core...', '/usr/bin/xtensa-esp32s3-elf-gcc -c -Os core.c -o core.o', 'Linking everything together...',
@@ -184,6 +185,29 @@ async function main() {
         assert.strictEqual(isCommandLine("/Users/a/cairo_sketch/cairo_sketch.ino:3:5: error: 'foo' was not declared in this scope"), false);
         assert.strictEqual(isCommandLine('C:\\Users\\a\\cairo_sketch.ino: In function \'void setup()\':'), false);
         assert.strictEqual(isCommandLine('"C:\\x\\xtensa-esp32s3-elf-g++" -c -Os a.cpp -o a.o'), true);
+    });
+    await check('programs that read files on the computer are refused', async () => {
+        for (const code of ['#include "/etc/passwd"\nvoid setup(){}', '#include "../../secret.txt"', 'asm(".incbin \\"/etc/hosts\\"");', '%:include "C:\\\\Users\\\\x.txt"']) {
+            const r = await request({ method: 'POST', url: '/api/build', headers: { Origin: good }, body: { code, board: 'arduino:avr:uno', mode: 'verify' } });
+            assert.strictEqual(r.status, 400, code);
+            assert.ok(/For your safety/.test(r.text), code);
+        }
+    });
+    await check('uploads only go to ports the agent found', async () => {
+        const r = await request({ method: 'POST', url: '/api/build', headers: { Origin: good }, body: { code: sketch, board: 'arduino:avr:uno', mode: 'upload', port: '/dev/sda' } });
+        assert.strictEqual(r.status, 400);
+        assert.ok(/No board found/.test(r.text));
+    });
+    await check('background requests from other sites are refused', async () => {
+        const r = await request({ url: '/api/list-ports', headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors' } });
+        assert.strictEqual(r.status, 403);
+        const ok = await request({ url: '/socket.io/socket.io.min.js', headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors' } });
+        assert.strictEqual(ok.status, 200, 'the monitor script must still load');
+    });
+    await check("the app's offline playground is allowed", async () => {
+        const r = await request({ url: '/api/health', headers: { Origin: 'cairo-app://playground' } });
+        assert.strictEqual(r.status, 200);
+        assert.strictEqual(await socketConnects('cairo-app://playground'), true);
     });
     await check('broken requests get a short answer, no details', async () => {
         const r = await request({ method: 'POST', url: '/api/upload', body: '{not json' });

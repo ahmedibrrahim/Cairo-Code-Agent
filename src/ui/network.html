@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Network Settings</title>
+<style>
+  @font-face { font-family: 'Inter Variable'; src: url('fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; }
+  @font-face { font-family: 'Space Grotesk Variable'; src: url('fonts/space-grotesk-latin-wght-normal.woff2') format('woff2'); font-weight: 300 700; }
+  @font-face { font-family: 'JetBrains Mono Variable'; src: url('fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; }
+  :root { --brand:#00A99D; --brand-600:#008F85; --brand-700:#007A72; --brand-50:#EBF8F7; --ink:#08282B; --ink-3:#12504F; --text:#10292B; --muted:#5A7274; --bg:#F3F8F8; --border:#DAE6E5; --danger:#D92D20; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 'Inter Variable', 'Segoe UI', system-ui, sans-serif; color: var(--text); background: #fff; }
+  .band { background: var(--ink); color: #fff; padding: 12px 22px; font-family: 'Space Grotesk Variable', sans-serif; font-weight: 700; }
+  main { padding: 18px 22px; }
+  p.lead { margin: 0 0 14px; color: var(--muted); }
+  label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; cursor: pointer; background: var(--bg); }
+  label.opt:has(input:checked) { border-color: var(--brand); background: var(--brand-50); }
+  label.opt input { margin-top: 3px; accent-color: var(--brand); }
+  label.opt b { display: block; font-size: 13.5px; }
+  label.opt span { color: var(--muted); font-size: 12.5px; }
+  input[type=text] { width: 100%; margin-top: 6px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font: 12.5px 'JetBrains Mono Variable', ui-monospace, monospace; }
+  input[type=text]:disabled { background: #f6f8f8; color: #9aa; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--brand); background: #fff; color: var(--brand-700); cursor: pointer; }
+  button.primary { background: var(--brand); color: #fff; }
+  button:disabled { opacity: .6; cursor: progress; }
+  #msg { margin-top: 12px; font-size: 12.5px; white-space: pre-line; }
+  #msg.ok { color: var(--brand-700); } #msg.bad { color: var(--danger); }
+  code { font: 12px 'JetBrains Mono Variable', ui-monospace, monospace; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="band">Network Settings</div>
+<main>
+  <p class="lead">Cairo Code Agent downloads the board tools from the internet. If your school, university or office uses a proxy, choose it here.</p>
+
+  <label class="opt"><input type="radio" name="mode" value="auto">
+    <div><b>Use this computer's settings (recommended)</b><span id="autoInfo">The same proxy as your web browser.</span></div></label>
+  <label class="opt"><input type="radio" name="mode" value="manual">
+    <div style="flex:1"><b>Use this proxy</b><span>Ask your IT team for the address. Example: <code>http://proxy.school.edu:8080</code> or <code>http://user:password@proxy:3128</code></span>
+      <input type="text" id="url" placeholder="http://proxy.example.com:8080" spellcheck="false" autocomplete="off"></div></label>
+  <label class="opt"><input type="radio" name="mode" value="none">
+    <div><b>No proxy</b><span>Connect to the internet directly.</span></div></label>
+
+  <div class="row">
+    <button class="primary" id="save">Save</button>
+    <button id="test">Test connection</button>
+  </div>
+  <div id="msg"></div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const mode = () => (document.querySelector('input[name=mode]:checked') || {}).value || 'auto';
+  const say = (text, ok) => { $('msg').textContent = text; $('msg').className = ok === undefined ? '' : ok ? 'ok' : 'bad'; };
+  function sync() { $('url').disabled = mode() !== 'manual'; }
+
+  async function load() {
+    const info = await window.cairoNetwork.get();
+    document.querySelector('input[value=' + info.proxy.mode + ']').checked = true;
+    $('url').value = info.proxy.url || '';
+    $('autoInfo').textContent = info.detected ? 'Found on this computer: ' + info.detected.replace(/\/\/[^@]*@/, '//***@') : 'The same proxy as your web browser (none found right now).';
+    sync();
+  }
+  document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', sync));
+
+  $('save').onclick = async () => {
+    const r = await window.cairoNetwork.save({ mode: mode(), url: $('url').value });
+    if (!r.ok) return say(r.error, false);
+    say('Saved.', true);
+    load();
+  };
+  $('test').onclick = async () => {
+    $('test').disabled = true;
+    say('Testing…');
+    const save = await window.cairoNetwork.save({ mode: mode(), url: $('url').value });
+    if (!save.ok) { $('test').disabled = false; return say(save.error, false); }
+    const results = await window.cairoNetwork.test();
+    $('test').disabled = false;
+    const ok = results.every(r => r.ok);
+    say((ok ? 'Connected. The board tools can be downloaded.\n' : 'Could not reach everything:\n') +
+      results.map(r => (r.ok ? '✓ ' : '✗ ') + r.site + (r.ok ? '' : ' (' + (r.error || 'answer ' + r.status) + ')')).join('\n'), ok);
+  };
+  load();
+</script>
+</body>
+</html>

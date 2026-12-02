@@ -22,6 +22,10 @@ module.exports = {
      */
     PORTS: [47320, 47321, 47322, 47323, 47324, 47325, 47326, 47327, 47328, 47329],
 
+    /** The offline playground inside the app (a private address only this app can use). */
+    APP_SCHEME: 'cairo-app',
+    APP_ORIGIN: 'cairo-app://playground',
+
     /** Web addresses (origins) that may use the agent, besides the agent's own offline playground. */
     ALLOWED_ORIGINS: [
         'https://makesomestuff.org',          // online playground: https://makesomestuff.org/CairoCodingPlayground/

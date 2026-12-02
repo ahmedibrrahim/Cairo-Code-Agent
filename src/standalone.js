@@ -18,6 +18,8 @@ async function main() {
     processes.init(require('path').join(dirs.root, 'running.json'), log);
     const toolchain = new Toolchain({ dataRoot: dirs.root, log });
     toolchain.on('line', line => console.log('  ' + line));
+    // Behind a proxy? Set HTTPS_PROXY=http://proxy:port before "npm run server".
+    toolchain.setProxy(process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || null);
 
     const server = createServer({ toolchain, log });
     const port = await server.listen();
