@@ -149,6 +149,104 @@ class Monitor {
 }
 
 /* ------------------------------------------------------------------ */
+/* Port watcher: tells the playground when a board is plugged in or out */
+/* ------------------------------------------------------------------ */
+/**
+ * Runs "arduino-cli board list --watch" (one light, long-running program) only
+ * while a playground is listening. Each change triggers a fresh port list,
+ * which is sent to the playgrounds. If watching isn't possible, it falls back
+ * to checking every few seconds.
+ */
+class PortWatcher {
+    constructor({ toolchain, log, scan, isBusy }) {
+        this.tc = toolchain;
+        this.log = log;
+        this.scan = scan;
+        this.isBusy = isBusy;
+        this.sockets = new Set();
+        this.proc = null;
+        this.last = null;            // last list sent, as JSON text
+        this.timers = {};
+        this.refreshing = false;
+        toolchain.on('status', s => { if (s.state === 'ready' && this.sockets.size) this.start(); });
+    }
+
+    subscribe(socket) {
+        this.sockets.add(socket);
+        clearTimeout(this.timers.idle);
+        this.start();
+        this.refresh(socket);        // send the current list to the newcomer
+    }
+
+    unsubscribe(socket) {
+        this.sockets.delete(socket);
+        if (!this.sockets.size) {
+            // Nobody is listening: stop after a short while (a page reload comes right back).
+            this.timers.idle = setTimeout(() => this.stop(), 20000);
+        }
+    }
+
+    start() {
+        if (this.proc || !this.tc.ready || !this.tc.cli) return;
+        const proc = processes.start(this.tc.cli, ['--config-file', this.tc.dirs.config, 'board', 'list', '--watch', '--json'], { kind: 'port watcher', lowPriority: true });
+        this.proc = proc;
+        const startedAt = Date.now();
+        proc.stdout.on('data', () => {
+            clearTimeout(this.timers.debounce);
+            this.timers.debounce = setTimeout(() => this.refresh(), 400);    // several events arrive together
+        });
+        proc.stderr.on('data', () => { });
+        proc.on('error', () => { });
+        proc.on('close', () => {
+            if (this.proc !== proc) return;
+            this.proc = null;
+            if (!this.sockets.size) return;
+            // Watching stopped (or isn't supported): check every 3 seconds instead,
+            // and try watching again later.
+            this.log.warn('Port watcher stopped after ' + Math.round((Date.now() - startedAt) / 1000) + ' s; checking ports every few seconds instead.');
+            clearInterval(this.timers.poll);
+            this.timers.poll = setInterval(() => this.refresh(), 3000);
+            clearTimeout(this.timers.retry);
+            this.timers.retry = setTimeout(() => { clearInterval(this.timers.poll); this.start(); }, 60000);
+        });
+        // A slow safety check, in case an event is ever missed.
+        clearInterval(this.timers.safety);
+        this.timers.safety = setInterval(() => this.refresh(), 15000);
+    }
+
+    stop() {
+        Object.values(this.timers).forEach(t => { clearTimeout(t); clearInterval(t); });
+        this.timers = {};
+        const proc = this.proc;
+        this.proc = null;
+        if (proc) processes.stop(proc);
+        this.last = null;
+    }
+
+    /** Scans the ports and tells the playgrounds if something changed (or tells `only` in any case). */
+    async refresh(only) {
+        if (!this.tc.ready || !this.sockets.size) return;
+        if (this.isBusy() && !only) return;                     // the board restarts during uploads: wait
+        if (this.refreshing) { this.again = true; return; }
+        this.refreshing = true;
+        try {
+            const ports = await this.scan();
+            const text = JSON.stringify(ports);
+            if (only) only.emit('ports', { ports });
+            if (text !== this.last) {
+                this.last = text;
+                for (const s of this.sockets) if (s !== only) s.emit('ports', { ports });
+            }
+        } catch (e) {
+            /* try again next time */
+        } finally {
+            this.refreshing = false;
+            if (this.again) { this.again = false; this.refresh(); }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* The server                                                           */
 /* ------------------------------------------------------------------ */
 function isApiPath(p) {
@@ -167,6 +265,7 @@ function createServer({ toolchain, log }) {
     const app = express();
     const httpServer = http.createServer(app);
     const monitor = new Monitor(toolchain, log);
+    let watcher = null;               // created below, once scanPorts exists
     let port = null;
     let busy = false;
     let knownPorts = new Set();        // serial ports found by the last scan
@@ -208,7 +307,7 @@ function createServer({ toolchain, log }) {
 
     // Tells the playground that this is the agent, and whether its tools are ready.
     app.get('/api/health', (req, res) => {
-        res.json({ app: config.APP_ID, name: config.APP_NAME, version: config.VERSION, port, toolchain: toolchain.status, features: ['build-stream'] });
+        res.json({ app: config.APP_ID, name: config.APP_NAME, version: config.VERSION, port, toolchain: toolchain.status, features: ['build-stream', 'port-watch'] });
     });
 
     // Serial ports of the connected boards.
@@ -238,6 +337,7 @@ function createServer({ toolchain, log }) {
         knownPorts = new Set(ports.map(p => p.address));
         return ports;
     }
+    watcher = new PortWatcher({ toolchain, log, scan: scanPorts, isBusy: () => busy });
 
     /** Only serial ports the agent has really found may be used (scans again if needed). */
     async function portIsKnown(name) {
@@ -318,6 +418,8 @@ function createServer({ toolchain, log }) {
         } finally {
             busy = false;
             currentChild = null;
+            // The board restarted during an upload: send a fresh port list in a moment.
+            setTimeout(() => watcher.refresh(), 2500);
             if (resumeMonitor && resumeMonitor.socket && resumeMonitor.socket.connected) {
                 // Give the board a moment to restart, then reopen the monitor.
                 setTimeout(() => {
@@ -406,7 +508,13 @@ function createServer({ toolchain, log }) {
             monitor.start(target, baud, socket);
         });
         socket.on('stop-monitor', () => { if (monitor.socket === socket) monitor.stop('stop'); });
-        socket.on('disconnect', () => { if (monitor.socket === socket) monitor.stop('page closed'); });
+        // Board detection: the playground asks to hear about boards being plugged in or out.
+        socket.on('watch-ports', () => watcher.subscribe(socket));
+        socket.on('unwatch-ports', () => watcher.unsubscribe(socket));
+        socket.on('disconnect', () => {
+            watcher.unsubscribe(socket);
+            if (monitor.socket === socket) monitor.stop('page closed');
+        });
     });
 
     /** Listen on the first free port from config.PORTS, on this computer only. */
@@ -435,6 +543,7 @@ function createServer({ toolchain, log }) {
     }
 
     async function close() {
+        watcher.stop();
         if (currentChild) processes.stop(currentChild);
         await monitor.stop('quit');
         io.close();
