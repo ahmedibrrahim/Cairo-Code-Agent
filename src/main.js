@@ -11,8 +11,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, Notification, net, session } = require('electron');
+const settingsStore = require('./settings');
 const processes = require('./processes');
+const appProtocol = require('./app-protocol');
 const config = require('./config');
 const { Toolchain } = require('./toolchain');
 const { createServer } = require('./server');
@@ -23,6 +25,16 @@ const ASSETS = path.join(__dirname, '..', 'assets');
 const isMac = process.platform === 'darwin';
 const REPO = 'https://github.com/ahmedibrrahim/Cairo-Code-Agent';
 
+// Security: the installed app refuses debugging switches that would let another
+// program take control of it.
+if (app.isPackaged && process.argv.some(a => /^--(remote-debugging|inspect|js-flags|remote-allow-origins)/.test(a))) {
+    app.exit(1);
+}
+
+// Every page runs in a sandbox, and the app's pages use a private address.
+app.enableSandbox();
+appProtocol.registerScheme();
+
 if (!app.requestSingleInstanceLock()) {
     app.quit();                       // already running: the other copy opens its window
 } else {
@@ -31,7 +43,8 @@ if (!app.requestSingleInstanceLock()) {
 
 function start() {
     let dirs, log, toolchain, server, tray = null;
-    let playgroundWin = null, setupWin = null, aboutWin = null;
+    let playgroundWin = null, setupWin = null, aboutWin = null, networkWin = null;
+    let settings = null;
     let quitting = false;
     let updateInfo = null;
 
@@ -67,10 +80,8 @@ function start() {
     });
 
     function isOwnPage(url) {
-        if (url.startsWith('file://')) return url.includes('/src/ui/');
-        return server && server.port && (url.startsWith('http://127.0.0.1:' + server.port + '/'));
+        return url.startsWith(config.APP_SCHEME + '://');
     }
-
     app.whenReady().then(async () => {
         dirs = paths.dataDirs();          // tools live in a simple path (see paths.js); Electron keeps its own files in userData
         log = createLog(dirs.logs);
@@ -82,10 +93,20 @@ function start() {
         if (isMac && app.dock) app.dock.setIcon(path.join(ASSETS, 'icon.png'));
 
         // Allow only copy/paste for our pages; refuse camera, microphone, location, etc.
-        const { session } = require('electron');
-        session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'clipboard-sanitized-write'));
+        // Our own pages may copy to the clipboard and reach the agent on this computer
+        // ("local network access"). Everything else (camera, microphone, location,
+        // notifications from pages...) is refused, and other sites get nothing.
+        const allowed = new Set(['clipboard-sanitized-write', 'local-network-access', 'loopback-network', 'local-network']);
+        const ours = u => typeof u === 'string' && u.startsWith(config.APP_SCHEME + '://');
+        session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) =>
+            cb(allowed.has(permission) && ours((details && details.requestingUrl) || wc.getURL())));
+        session.defaultSession.setPermissionCheckHandler((wc, permission, origin) =>
+            allowed.has(permission) && ours(origin || (wc && wc.getURL())));
+        appProtocol.handleScheme();
 
         toolchain = new Toolchain({ dataRoot: dirs.root, log });
+        settings = settingsStore.load(dirs.root);
+        await applyProxy();
         toolchain.on('status', s => { sendSetup('status', s); updateTray(); });
         toolchain.on('line', l => sendSetup('line', l));
 
@@ -124,7 +145,7 @@ function start() {
             webPreferences: { preload: path.join(__dirname, 'ui', 'preload-setup.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
         });
         if (!isMac) setupWin.removeMenu();
-        setupWin.loadFile(path.join(__dirname, 'ui', 'setup.html'));
+        setupWin.loadURL(appProtocol.uiUrl('setup.html'));
         setupWin.once('ready-to-show', () => setupWin.show());
         setupWin.on('closed', () => { setupWin = null; });
     }
@@ -141,6 +162,75 @@ function start() {
     ipcMain.handle('setup:get', () => ({ status: toolchain.status, version: config.VERSION, cores: config.TOOLCHAIN.cores }));
     ipcMain.handle('setup:retry', async () => { if (await toolchain.install()) finishSetup(); });
     ipcMain.handle('setup:logs', () => shell.openPath(dirs.logs));
+    ipcMain.handle('setup:network', () => openNetwork());
+
+    /* ---------------- Proxy (schools and offices) ---------------- */
+    // "auto" asks the computer which proxy to use (its settings or a PAC file),
+    // "manual" uses the address typed in Network Settings, "none" connects directly.
+    // The answer goes to arduino-cli (downloads) and to the app's own requests.
+
+    async function applyProxy() {
+        const p = settings.proxy;
+        let url = null;
+        try {
+            if (p.mode === 'manual') {
+                url = settingsStore.cleanProxyUrl(p.url);
+                await session.defaultSession.setProxy(url ? { proxyRules: url.replace(/^(https?|socks5):\/\/([^@]*@)?/, '$1://'), proxyBypassRules: '<local>' } : { mode: 'direct' });
+            } else if (p.mode === 'none') {
+                await session.defaultSession.setProxy({ mode: 'direct' });
+            } else {
+                await session.defaultSession.setProxy({ mode: 'system' });
+                url = settingsStore.fromPacResult(await session.defaultSession.resolveProxy('https://downloads.arduino.cc/'));
+            }
+        } catch (e) {
+            log.warn('Could not read the proxy settings:', e.message);
+        }
+        toolchain.setProxy(url);
+        log.info('Network: ' + (url ? 'using a proxy (' + url.replace(/\/\/[^@]*@/, '//***@') + ')' : 'direct connection') + ', mode ' + p.mode);
+        return url;
+    }
+
+    function openNetwork() {
+        if (networkWin) { networkWin.show(); networkWin.focus(); return; }
+        networkWin = new BrowserWindow({
+            width: 520, height: 590, resizable: false, maximizable: false, fullscreenable: false,
+            title: 'Network Settings', icon: path.join(ASSETS, 'icon.png'), show: false, backgroundColor: '#F3F8F8',
+            webPreferences: { preload: path.join(__dirname, 'ui', 'preload-network.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
+        });
+        if (!isMac) networkWin.removeMenu();
+        networkWin.loadURL(appProtocol.uiUrl('network.html'));
+        networkWin.once('ready-to-show', () => networkWin.show());
+        networkWin.on('closed', () => { networkWin = null; });
+    }
+
+    ipcMain.handle('network:get', async () => {
+        let detected = null;
+        try { detected = settingsStore.fromPacResult(await session.defaultSession.resolveProxy('https://downloads.arduino.cc/')); } catch (e) { /* ignore */ }
+        return { proxy: settings.proxy, inUse: toolchain.proxy ? toolchain.proxy.replace(/\/\/[^@]*@/, '//***@') : null, detected: settings.proxy.mode === 'auto' ? detected : undefined };
+    });
+    ipcMain.handle('network:save', async (e, proxy) => {
+        const mode = ['auto', 'manual', 'none'].includes(proxy && proxy.mode) ? proxy.mode : 'auto';
+        const url = mode === 'manual' ? settingsStore.cleanProxyUrl(proxy.url) : '';
+        if (mode === 'manual' && !url) return { ok: false, error: 'That proxy address doesn\u2019t look right. Example: http://proxy.school.edu:8080' };
+        settings.proxy = { mode, url: url || '' };
+        settingsStore.save(dirs.root, settings);
+        await applyProxy();
+        return { ok: true };
+    });
+    ipcMain.handle('network:test', async () => {
+        // Tries the two places the board tools come from.
+        const sites = ['https://downloads.arduino.cc/packages/package_index.json', 'https://espressif.github.io/arduino-esp32/package_esp32_index.json'];
+        const results = [];
+        for (const site of sites) {
+            try {
+                const r = await net.fetch(site, { method: 'HEAD', cache: 'no-store' });
+                results.push({ site: new URL(site).hostname, ok: r.ok, status: r.status });
+            } catch (err) {
+                results.push({ site: new URL(site).hostname, ok: false, error: err.message });
+            }
+        }
+        return results;
+    });
 
     /* ---------------- The offline playground window ---------------- */
 
@@ -159,7 +249,7 @@ function start() {
             backgroundColor: '#ffffff',
             webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false }
         });
-        playgroundWin.loadURL('http://127.0.0.1:' + server.port + '/');
+        playgroundWin.loadURL(appProtocol.PLAYGROUND_URL);
         playgroundWin.once('ready-to-show', () => { playgroundWin.maximize(); playgroundWin.show(); });
         playgroundWin.on('close', e => {
             // Closing the window keeps the agent running for the online playground.
@@ -207,7 +297,7 @@ function start() {
         if (!tray) return;
         const login = app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
         const items = [
-            { label: config.APP_NAME + ' ' + config.VERSION, enabled: false },
+            { label: config.APP_NAME + ' ' + config.VERSION + ' (Beta)', enabled: false },
             { label: statusText(), enabled: false },
             { type: 'separator' },
             { label: 'Open Cairo Coding Playground', click: () => openPlayground() },
@@ -216,6 +306,7 @@ function start() {
             { type: 'separator' },
             { label: 'Start at Login', type: 'checkbox', checked: login, click: item => setStartAtLogin(item.checked) },
             { label: 'Repair Tools…', click: () => repairTools() },
+            { label: 'Network Settings…', click: () => openNetwork() },
             { label: 'Open Logs Folder', click: () => shell.openPath(dirs.logs) }
         ];
         if (updateInfo) items.splice(3, 0, { label: 'Download version ' + updateInfo.version + '…', click: () => shell.openExternal(updateInfo.url) }, { type: 'separator' });
@@ -269,6 +360,7 @@ function start() {
             label: 'Tools',
             submenu: [
                 { label: 'Repair Tools…', click: () => repairTools() },
+                { label: 'Network Settings…', click: () => openNetwork() },
                 { label: 'Open Logs Folder', click: () => shell.openPath(dirs.logs) },
                 { label: 'Open Tools Folder', click: () => shell.openPath(dirs.root) },
                 ...(isMac ? [] : [{ type: 'separator' }, login])
@@ -301,7 +393,7 @@ function start() {
             webPreferences: { preload: path.join(__dirname, 'ui', 'preload-about.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
         });
         if (!isMac) aboutWin.removeMenu();
-        aboutWin.loadFile(path.join(__dirname, 'ui', 'about.html'));
+        aboutWin.loadURL(appProtocol.uiUrl('about.html'));
         aboutWin.once('ready-to-show', () => aboutWin.show());
         aboutWin.on('closed', () => { aboutWin = null; });
     }
@@ -355,7 +447,8 @@ function start() {
 
     async function checkForUpdate(manual) {
         try {
-            const res = await fetch('https://api.github.com/repos/ahmedibrrahim/Cairo-Code-Agent/releases/latest', {
+            // net.fetch uses the computer's (or the app's) proxy settings.
+            const res = await net.fetch('https://api.github.com/repos/ahmedibrrahim/Cairo-Code-Agent/releases/latest', {
                 headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'cairo-code-agent' }
             });
             if (!res.ok) {

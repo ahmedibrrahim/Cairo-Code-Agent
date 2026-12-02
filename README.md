@@ -12,6 +12,7 @@
 ![Arduino CLI](https://img.shields.io/badge/Arduino%20CLI-bundled-00979D?style=for-the-badge&logo=arduino&logoColor=white)
 ![Boards](https://img.shields.io/badge/boards-Cairo%20Kits%20%C2%B7%20ESP32%20%C2%B7%20Arduino-3D7BE0?style=for-the-badge&logo=espressif&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL--3.0-FF6A3D?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-beta-9FE3DC?style=for-the-badge)
 
 [What's inside](#whats-inside) &nbsp;·&nbsp; [The ecosystem](#the-cairo-code-ecosystem) &nbsp;·&nbsp; [Two ways to code](#two-ways-to-code) &nbsp;·&nbsp; [Install](#install) &nbsp;·&nbsp; [First run](#first-run) &nbsp;·&nbsp; [Everyday use](#everyday-use) &nbsp;·&nbsp; [Safety](#safety-and-privacy) &nbsp;·&nbsp; [Troubleshooting](#troubleshooting) &nbsp;·&nbsp; [Developers](#for-developers) &nbsp;·&nbsp; [Credits](#credits)
 
@@ -26,6 +27,8 @@
 <br>
 
 ## What is this?
+
+> **Beta.** Cairo Code Agent works and is tested on the Cairo Robot Kit, and we are still improving it. If something goes wrong, please [report it](https://github.com/ahmedibrrahim/Cairo-Code-Agent/issues).
 
 **Cairo Code Agent** is the free desktop companion of the **[Cairo Coding Playground](https://github.com/ahmedibrrahim/Cairo-Code-Platform)**, the block-based programming platform by [**Make Some Stuff**](https://makesomestuff.org).
 
@@ -203,9 +206,9 @@ The versions are pinned on purpose. Every learner gets the same, tested toolchai
 
 1. **Plug in** the board with a USB cable.
 2. **Open the playground**, offline from the agent or online on the website.
-3. **List Boards** → pick your board. **List COM Port** → pick its port.
+3. **List COM Port** finds your board: it picks the port, and for the Cairo Robot Kit and other ESP32-S3 boards it also selects (or offers) the right board. You can always choose with **List Boards**.
 4. **Verify Code** checks the program. **Upload** sends it to the board. A progress bar under the code panel shows each step (finding libraries, compiling, writing to the board) and the output panel fills in live. Tick **Detailed compilation** to see every compiler command.
-5. **Serial Monitor** shows what the board prints. Leave it on: when you upload, the agent pauses it and starts it again after the upload.
+5. **Serial Monitor** shows what the board prints. Choose the speed, clear or save the output, and switch to the **Plotter** to see numbers as live **Line**, **Bars**, **Gauges** or **X-Y** graphs. Leave it on while you upload: the agent pauses it and reopens it afterwards (waiting a few seconds for the board to come back if needed).
 
 Closing the playground window doesn't stop the agent; it keeps running for the online playground. Its icon in the **system tray** (Windows, Linux) or **menu bar** (macOS) has everything else:
 
@@ -215,6 +218,7 @@ Closing the playground window doesn't stop the agent; it keeps running for the o
 | **Open Online Playground in Browser** | Opens the website |
 | **Start at Login** | Starts the agent quietly when you log in, so the website always finds it |
 | **Repair Tools…** | Checks and reinstalls the board tools |
+| **Network Settings…** | Use the computer's proxy (the default), type a proxy address, or connect directly; with a **Test connection** button |
 | **Open Logs Folder** | Opens the agent's log, useful when asking for help |
 | **Quit Cairo Code Agent** | Stops the agent |
 
@@ -231,7 +235,9 @@ The app's own menu has the same items plus **Help → Cairo Code Agent Help**, a
 The agent can run programs on your computer and reach your USB devices, so it is careful about who it listens to.
 
 - **Only this computer.** It listens on `127.0.0.1`, so other computers on the Wi-Fi or school network can't reach it.
-- **Only the playground.** Requests are accepted from the agent's own offline playground and from `https://makesomestuff.org`. Other websites are refused, including through the serial monitor connection.
+- **Only the playground.** Requests are accepted from the agent's own offline playground and from the playground's website (see `ALLOWED_ORIGINS` in [`src/config.js`](src/config.js)). Other websites are refused, including through the serial monitor connection and background requests that hide where they come from.
+- **Your files stay private.** Programs that try to make the compiler read files on your computer (`#include "/some/file"`, `..` paths, `.incbin`) are refused. Programs made with blocks never need this.
+- **Only real ports.** Uploads and the serial monitor only use serial ports the agent has found.
 - **No DNS tricks.** The `Host` header must be the agent's own address, which blocks "DNS rebinding" attacks from malicious pages.
 - **Nothing is trusted blindly.** The board must be one of the [supported boards](#supported-boards-and-bundled-libraries), the port must look like a real serial port (`COM3`, `/dev/ttyUSB0`, …), programs are size-limited, and commands are started directly, never through a shell, so text can't turn into extra commands.
 - **One job at a time.** A second Verify or Upload waits its turn instead of fighting over the board.
@@ -242,7 +248,10 @@ The agent can run programs on your computer and reach your USB devices, so it is
   | Windows | `%LOCALAPPDATA%\CairoCodeAgent` (or `C:\ProgramData\CairoCodeAgent` if your user name has non-English letters, which the ESP32 compiler can't handle) |
   | macOS, Linux | `~/.cairo-code-agent` |
 
+- **A locked-down app.** The offline playground runs from a private address (`cairo-app://`) inside a sandbox, with a strict Content Security Policy and no Node.js access. Electron's risky switches (running as Node.js, `NODE_OPTIONS`, debugging flags) are turned off in the installed app.
 - **No tracking.** The agent sends no analytics. It connects to the internet only to download the board tools and to check GitHub for a new version.
+
+Found a security problem? Please read [`SECURITY.md`](SECURITY.md).
 
 <br>
 
@@ -276,6 +285,7 @@ The agent can run programs on your computer and reach your USB devices, so it is
 | Arduino Nano upload fails | Choose the other Nano type (old or new bootloader). |
 | Linux: *Permission denied* | `sudo usermod -aG dialout $USER`, then log out and back in. |
 | Setup failed or tools seem broken | Tray menu → **Repair Tools…** |
+| Setup can't download at school or work | **Tools → Network Settings…**: keep "Use this computer's settings", or type the proxy address from your IT team, then **Test connection**. |
 | The app won't open after a force quit | Open Activity Monitor (Mac) or Task Manager (Windows), quit any **Cairo Code Agent** left running, and open it again. Leftover helper programs are stopped automatically on the next start. |
 | Something else | Tray menu → **Open Logs Folder**, and attach `agent.log` to a [GitHub issue](https://github.com/ahmedibrrahim/Cairo-Code-Agent/issues). |
 
@@ -305,7 +315,7 @@ Other commands:
 | Command | What it does |
 |---|---|
 | `npm run server` | Runs only the agent server in the terminal, without the desktop app |
-| `npm test` | Checks the safety rules (origins, Host header, input checks, one job at a time, port picking) |
+| `npm test` | Checks the safety rules (origins, Host header, background requests, file-reading programs, known ports, one job at a time, port picking) |
 | `npm run dist` | Builds installers for your own computer into `dist/` |
 
 When developing the playground with **VS Code Live Server** (`http://127.0.0.1:5500`), the agent accepts it too.
@@ -320,7 +330,10 @@ When developing the playground with **VS Code Live Server** (`http://127.0.0.1:5
 The workflow in [`.github/workflows/build.yml`](.github/workflows/build.yml) builds on GitHub's macOS, Windows and Linux computers:
 
 - **Test build:** *Actions* tab → **Build installers** → **Run workflow**. The installers appear under **Artifacts** at the bottom of the run.
-- **Release:** update `version` in `package.json`, commit, and push a tag such as `v1.0.1`. The installers are attached to a **draft release**. Open the Releases page, check it, and click **Publish release**.
+- **Release:**
+  1. In the **Cairo-Code-Platform** repo, create a tag for the playground version you tested (for example `v1.0.0-beta.1`) and push it.
+  2. In this repo, write that tag in [`PLATFORM_VERSION`](PLATFORM_VERSION), update `version` in `package.json`, commit, and push a tag such as `v1.0.0`.
+  3. The installers and their `SHA256SUMS-*.txt` checksums are attached to a **draft release**. Open the Releases page, check it, tick **Set as a pre-release** while in beta, and click **Publish release**.
 
 Each build downloads the official arduino-cli and checks its SHA-256 checksum, copies the playground from the Cairo-Code-Platform repository, runs `npm test`, and packages everything with electron-builder.
 
@@ -360,10 +373,15 @@ The agent listens on the **first free port of 47320–47329**, on `127.0.0.1` on
 | `src/server.js` | The local server: safety checks, verify and upload, port list, serial monitor |
 | `src/build.js` | Compiling and uploading, turning arduino-cli's steps into live progress |
 | `src/processes.js` | Starts and stops arduino-cli and its helpers, and cleans up after a force-quit |
+| `src/safety.js` | Refuses programs that try to read files on the computer |
+| `src/app-protocol.js` | The private `cairo-app://` address for the app's own pages, with their security policy |
+| `src/settings.js` | Saved settings (the proxy) |
 | `src/toolchain.js` | Runs the bundled arduino-cli and installs the board tools |
 | `src/config.js` | **Settings you might change:** ports, allowed websites, tool versions, boards |
 | `src/paths.js` · `src/log.js` | Where files live, and the log file |
-| `src/ui/` | The first-run setup window and the Help & About window |
+| `src/ui/` | The setup, Help & About and Network Settings windows |
+| `PLATFORM_VERSION` | Which playground version (tag) goes into the installers |
+| `SECURITY.md` | How to report a security problem |
 | `libraries/` | The bundled Arduino libraries |
 | `scripts/fetch-arduino-cli.js` | Downloads and verifies arduino-cli into `bin/` |
 | `scripts/prepare-platform.js` | Copies the playground into `platform/` |
@@ -383,7 +401,7 @@ The agent listens on the **first free port of 47320–47329**, on `127.0.0.1` on
 
 Everything is in [`src/config.js`](src/config.js):
 
-- **A new board:** add its Arduino CLI board ID to `BOARDS`, and its `upload_arg` in the playground's `boards.json`.
+- **A new board:** add its Arduino CLI board ID to `BOARDS`, and its `upload_arg` in the playground's `boards_data.js`.
 - **A new core version:** change it in `TOOLCHAIN.cores` and increase `TOOLCHAIN.revision` by one. Every installed agent then updates its tools on the next start.
 - **Another website:** add its origin to `ALLOWED_ORIGINS`.
 
@@ -415,6 +433,12 @@ Everything is in [`src/config.js`](src/config.js):
 | [**Electron**](https://www.electronjs.org/) · [**electron-builder**](https://www.electron.build/) | OpenJS Foundation and contributors | The desktop app and installers (MIT) |
 | [**Express**](https://expressjs.com/) · [**Socket.IO**](https://socket.io/) | Their contributors | The local server and serial monitor connection (MIT) |
 | [**Cairo Coding Playground**](https://github.com/ahmedibrrahim/Cairo-Code-Platform) | Make Some Stuff, built on BlocklyDuino v2 | The block editor in the offline window (GPL-3.0) |
+
+<br>
+
+## Use at your own risk
+
+Cairo Code Agent and the Cairo Coding Playground are free beta software, provided "as is", without any warranty. Make Some Stuff is not responsible for any damage or loss that may come from using them, including damage to computers, boards, robots or other hardware, lost work or data, or injury. Children should build and power electronics with an adult, and everyone should follow the safety instructions of every part they use (batteries, motors, chargers). The full terms are in the GNU General Public License v3, sections 15 and 16.
 
 <br>
 

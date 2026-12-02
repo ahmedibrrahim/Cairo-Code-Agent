@@ -25,6 +25,7 @@ const config = require('./config');
 const paths = require('./paths');
 const processes = require('./processes');
 const build = require('./build');
+const { checkSketch } = require('./safety');
 
 /* ------------------------------------------------------------------ */
 /* Checks                                                               */
@@ -37,8 +38,14 @@ function hostAllowed(host, port) {
     return h === '127.0.0.1:' + port || h === 'localhost:' + port || h === '[::1]:' + port;
 }
 
-function selfOrigin(origin, port) {
+/** Pages served by this agent itself (http://127.0.0.1:<port>), when run without the desktop app. */
+function sameOrigin(origin, port) {
     return origin === 'http://127.0.0.1:' + port || origin === 'http://localhost:' + port;
+}
+
+/** The agent's own pages: the http copy above, or the offline playground inside the app. */
+function selfOrigin(origin, port) {
+    return sameOrigin(origin, port) || origin === config.APP_ORIGIN;
 }
 
 function originAllowed(origin, port) {
@@ -86,21 +93,37 @@ class Monitor {
 
     tell(event, data) { if (this.socket) this.socket.emit(event, data); }
 
-    start(port, baud, socket) {
+    /**
+     * Starts the monitor. retries: how many more times to try if the port isn't
+     * ready yet (after an upload, Windows can take a few seconds to bring the
+     * board's USB port back).
+     */
+    start(port, baud, socket, retries = 0) {
         this.stop('restart');
+        clearTimeout(this.retryTimer);
         this.port = port;
         this.baud = baud;
         this.socket = socket;
+        const startedAt = Date.now();
         const args = ['--config-file', this.tc.dirs.config, 'monitor', '-p', port, '--config', 'baudrate=' + baud, '--quiet'];
         const proc = processes.start(this.tc.cli, args, { kind: 'serial monitor' });
         proc.on('error', err => this.tell('serial-data', '[monitor] Could not start: ' + err.message + '\n'));
         this.proc = proc;
         this.log.info('Serial monitor started on', port, 'at', baud);
         proc.stdout.on('data', d => this.tell('serial-data', d.toString()));
-        proc.stderr.on('data', d => this.tell('serial-data', '[monitor] ' + d.toString()));
+        proc.stderr.on('data', d => { if (!retries) this.tell('serial-data', '[monitor] ' + d.toString()); });
         proc.on('close', code => {
             if (this.proc !== proc) return;            // an older monitor that we replaced
             this.proc = null;
+            const quickFail = code !== 0 && Date.now() - startedAt < 4000;
+            if (quickFail && retries > 0 && socket.connected) {
+                // The port isn't back yet: try again in a moment.
+                this.tell('monitor-state', { running: true, port, baud, waiting: true });
+                this.retryTimer = setTimeout(() => {
+                    if (!this.proc && this.socket === socket) this.start(port, baud, socket, retries - 1);
+                }, 1000);
+                return;
+            }
             this.tell('monitor-state', { running: false, port, reason: code === 0 ? 'closed' : 'error' });
         });
         this.tell('monitor-state', { running: true, port, baud });
@@ -108,6 +131,7 @@ class Monitor {
 
     /** Stop and wait until the port is really free. */
     stop(reason) {
+        if (reason !== 'restart') clearTimeout(this.retryTimer);
         const proc = this.proc;
         if (!proc) return Promise.resolve();
         this.proc = null;
@@ -127,12 +151,25 @@ class Monitor {
 /* ------------------------------------------------------------------ */
 /* The server                                                           */
 /* ------------------------------------------------------------------ */
+function isApiPath(p) {
+    return p.startsWith('/api/') || p === '/upload' || p === '/list-ports';
+}
+
+/** Speaks the board's USB chip in plain words, from its USB IDs. */
+function usbChip(vid) {
+    return ({
+        '0x303A': 'ESP32-S3 USB', '0x10C4': 'USB serial (CP210x)', '0x1A86': 'USB serial (CH340)',
+        '0x0403': 'USB serial (FTDI)', '0x2341': 'Arduino', '0x2A03': 'Arduino'
+    })[String(vid || '').toUpperCase().replace(/^0X/, '0x')] || null;
+}
+
 function createServer({ toolchain, log }) {
     const app = express();
     const httpServer = http.createServer(app);
     const monitor = new Monitor(toolchain, log);
     let port = null;
     let busy = false;
+    let knownPorts = new Set();        // serial ports found by the last scan
 
     app.disable('x-powered-by');
 
@@ -140,11 +177,19 @@ function createServer({ toolchain, log }) {
     app.use((req, res, next) => {
         if (!hostAllowed(req.headers.host, port)) return res.status(403).send('Forbidden');
         const origin = req.headers.origin;
+        // A web page can send some requests in the background without saying which
+        // site it is (no "Origin"). The browser still says the request came from
+        // another site ("Sec-Fetch-Site"), so those are refused for the agent's API.
+        // Requests from programs on this computer (no browser headers) are allowed.
+        const fetchSite = req.headers['sec-fetch-site'];
+        if (!origin && fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none' && isApiPath(req.path)) {
+            return res.status(403).send('Forbidden');
+        }
         if (!originAllowed(origin, port)) {
             log.warn('Blocked a request from', origin);
             return res.status(403).json({ error: 'This website is not allowed to use Cairo Code Agent.' });
         }
-        if (origin && !selfOrigin(origin, port)) {
+        if (origin && !sameOrigin(origin, port)) {
             res.setHeader('Access-Control-Allow-Origin', origin);
             res.setHeader('Vary', 'Origin');
             res.setHeader('Access-Control-Expose-Headers', 'X-Cairo-Step, X-Cairo-Hint');
@@ -175,17 +220,36 @@ function createServer({ toolchain, log }) {
         return list
             .filter(item => item.port && item.port.protocol === 'serial')
             .filter(item => !/bluetooth/i.test(item.port.address))        // macOS lists Bluetooth as a serial port
-            .map(item => ({
-                address: item.port.address,
-                label: item.port.label || item.port.address,
-                boards: (item.matching_boards || []).map(b => b.name)
-            }));
+            .map(item => {
+                const props = item.port.properties || {};
+                return {
+                    address: item.port.address,
+                    label: item.port.label || item.port.address,
+                    vid: props.vid || null,
+                    pid: props.pid || null,
+                    chip: usbChip(props.vid),
+                    boards: (item.matching_boards || []).map(b => ({ name: b.name, fqbn: b.fqbn || null }))
+                };
+            });
+    }
+
+    async function scanPorts() {
+        const ports = await listPorts();
+        knownPorts = new Set(ports.map(p => p.address));
+        return ports;
+    }
+
+    /** Only serial ports the agent has really found may be used (scans again if needed). */
+    async function portIsKnown(name) {
+        if (knownPorts.has(name)) return true;
+        try { await scanPorts(); } catch (e) { return false; }
+        return knownPorts.has(name);
     }
 
     async function portsHandler(req, res, simple) {
         if (!toolchain.ready) return res.status(503).json({ error: 'The Cairo tools are still being installed.' });
         try {
-            const ports = await listPorts();
+            const ports = await scanPorts();
             res.json(simple ? ports.map(p => p.address) : ports);
         } catch (e) {
             log.error('Port scan failed:', e.message);
@@ -199,18 +263,28 @@ function createServer({ toolchain, log }) {
     // Verify (compile) or Upload (compile + upload).
     let currentChild = null;           // the running arduino-cli, so a job can be cancelled
 
-    /** Checks a request. Returns an error { status, text } or the clean job. */
-    function checkJob(body) {
+    /** Checks a request. Returns an error { status, text } or the clean job (and reserves the agent for it). */
+    async function checkJob(body) {
         body = body || {};
         const job = { code: body.code, board: body.board, mode: body.mode === 'upload' ? 'upload' : 'verify', port: body.port, verbose: body.verbose === true };
         if (typeof job.code !== 'string' || !job.code.trim()) return { status: 400, text: 'There is no program to send.' };
         if (Buffer.byteLength(job.code) > config.LIMITS.maxSketchBytes) return { status: 400, text: 'The program is too big.' };
         if (!config.BOARDS.includes(job.board)) return { status: 400, text: 'Unknown board: ' + String(job.board).slice(0, 60) };
+        const unsafe = checkSketch(job.code);
+        if (unsafe) {
+            log.warn('Refused a program that ' + unsafe);
+            return { status: 400, text: 'For your safety, Cairo Code Agent will not compile this program: it ' + unsafe + '. Programs made with blocks never need this.' };
+        }
         if (job.mode === 'upload' && !PORT_NAME.test(String(job.port || ''))) {
             return { status: 400, text: "No valid port selected. Choose your board's port with 'List COM Port'." };
         }
         if (!toolchain.ready) return { status: 503, text: 'The Cairo tools are still being installed. Please wait until Cairo Code Agent says it is ready.' };
         if (busy) return { status: 409, text: 'Cairo Code Agent is busy with another Verify or Upload. Try again in a moment.' };
+        if (job.mode === 'upload' && !(await portIsKnown(job.port))) {
+            return { status: 400, text: 'No board found on ' + job.port + ". Check the cable, then choose the port again with 'List COM Port'." };
+        }
+        if (busy) return { status: 409, text: 'Cairo Code Agent is busy with another Verify or Upload. Try again in a moment.' };
+        busy = true;                       // reserved: the job starts right away
         return { job };
     }
 
@@ -248,8 +322,8 @@ function createServer({ toolchain, log }) {
                 // Give the board a moment to restart, then reopen the monitor.
                 setTimeout(() => {
                     if (!monitor.running && !busy) {
-                        monitor.start(resumeMonitor.port, resumeMonitor.baud, resumeMonitor.socket);
-                        monitor.tell('serial-data', '--- Monitor resumed ---\n');
+                        monitor.start(resumeMonitor.port, resumeMonitor.baud, resumeMonitor.socket, 8);   // retries while the port comes back
+                        monitor.tell('serial-data', '--- Reopening the monitor ---\n');
                     }
                 }, 1500);
             }
@@ -262,7 +336,7 @@ function createServer({ toolchain, log }) {
      *   { t: "done", ok, step, hint }       (always the last line)
      */
     app.post('/api/build', async (req, res) => {
-        const checked = checkJob(req.body);
+        const checked = await checkJob(req.body);
         if (!checked.job) return res.status(checked.status).send(checked.text);
         res.status(200);
         res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -284,7 +358,7 @@ function createServer({ toolchain, log }) {
 
     /** POST /api/upload - the same job, one answer at the end (for older playground versions). */
     async function uploadHandler(req, res) {
-        const checked = checkJob(req.body);
+        const checked = await checkJob(req.body);
         if (!checked.job) return res.status(checked.status).send(checked.text);
         const result = await run(checked.job, () => { });
         if (result.ok) return res.send(result.output);
@@ -328,6 +402,7 @@ function createServer({ toolchain, log }) {
             if (!config.SERIAL_BAUDS.includes(baud)) return socket.emit('serial-data', '[monitor] Unsupported speed: ' + baud + '\n');
             if (!toolchain.ready) return socket.emit('serial-data', '[monitor] The Cairo tools are still being installed.\n');
             if (busy) return socket.emit('serial-data', '[monitor] Please wait: an upload is running.\n');
+            if (!(await portIsKnown(target))) return socket.emit('serial-data', '[monitor] No board found on ' + target + '. Check the cable and choose the port again.\n');
             monitor.start(target, baud, socket);
         });
         socket.on('stop-monitor', () => { if (monitor.socket === socket) monitor.stop('stop'); });

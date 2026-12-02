@@ -1,0 +1,17 @@
+# Dependabot checks every week for newer versions of the packages and GitHub
+# Actions this project uses, and opens a pull request when there is one
+# (security fixes come right away). Review and merge them like any other change.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      electron:
+        patterns: ["electron", "electron-builder"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

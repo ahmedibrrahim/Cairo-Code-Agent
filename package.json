@@ -11,7 +11,7 @@
   },
   "author": {
     "name": "Make Some Stuff",
-    "email": "info@makesomestuff.org",
+    "email": "ahmed.ibrahim@makesomestuff.org",
     "url": "https://makesomestuff.org"
   },
   "license": "GPL-3.0-only",
@@ -113,7 +113,7 @@
     "linux": {
       "icon": "build/icon.png",
       "category": "Education;Development",
-      "maintainer": "Make Some Stuff <info@makesomestuff.org>",
+      "maintainer": "Make Some Stuff <ahmed.ibrahim@makesomestuff.org>",
       "synopsis": "Upload Cairo Coding Playground programs to your board",
       "target": [
         {

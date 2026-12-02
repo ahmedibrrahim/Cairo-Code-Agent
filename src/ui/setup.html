@@ -12,6 +12,7 @@
   header { display:flex; align-items:center; gap:14px; margin-bottom:18px; }
   header img { width:52px; height:52px; }
   h1 { font-size:20px; margin:0; color:var(--ink); }
+  .beta { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; background:#EBF8F7; color:#007A72; font-size:11px; font-weight:700; letter-spacing:.04em; vertical-align:middle; }
   header p { margin:2px 0 0; color:var(--muted); }
   .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; }
   #label { font-weight:600; color:var(--ink); }
@@ -34,7 +35,7 @@
   <header>
     <img src="icon.png" alt="">
     <div>
-      <h1>Setting up Cairo Code Agent</h1>
+      <h1>Setting up Cairo Code Agent <span class="beta">Beta</span></h1>
       <p>Getting the tools to send your programs to the board.</p>
     </div>
   </header>
@@ -46,6 +47,7 @@
     <div id="error"></div>
     <div class="actions" id="actions">
       <button class="primary" id="retry">Try again</button>
+      <button id="network">Network settings</button>
       <button id="logs">Open logs folder</button>
     </div>
   </div>
@@ -81,6 +83,7 @@
   });
   $('retry').onclick = () => { lines = []; log.textContent = ''; window.cairoSetup.retry(); };
   $('logs').onclick = () => window.cairoSetup.openLogs();
+  $('network').onclick = () => window.cairoSetup.openNetwork();
 </script>
 </body>
 </html>
