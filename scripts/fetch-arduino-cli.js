@@ -65,10 +65,7 @@ async function main() {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cairo-cli-'));
     const archivePath = path.join(tmp, asset);
     fs.writeFileSync(archivePath, archive);
-    // "tar" ships with macOS, Linux and Windows 10+. Windows' tar also opens .zip files;
-    // elsewhere a .zip is opened with "unzip".
-    if (asset.endsWith('.zip') && process.platform !== 'win32') execFileSync('unzip', ['-q', '-o', archivePath, '-d', tmp], { stdio: 'inherit' });
-    else execFileSync('tar', ['-xf', archivePath, '-C', tmp], { stdio: 'inherit' });
+    extract(archivePath, tmp);
 
     fs.rmSync(outDir, { recursive: true, force: true });
     fs.mkdirSync(outDir, { recursive: true });
@@ -81,3 +78,23 @@ async function main() {
 }
 
 main().catch(e => { console.error(e.message); process.exit(1); });
+
+/**
+ * Opens a .zip or .tar.gz into a folder.
+ * On Windows we call Windows' own tar (C:\Windows\System32\tar.exe) by its full
+ * path: when the build runs in Git Bash (as on GitHub Actions), plain "tar" is
+ * Git's GNU tar, which reads "C:\..." as a network address and fails with
+ * "Cannot connect to C: resolve failed". If Windows' tar is missing, PowerShell
+ * opens the .zip instead.
+ */
+function extract(archivePath, dir) {
+    if (process.platform === 'win32') {
+        const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+        if (fs.existsSync(winTar)) return execFileSync(winTar, ['-xf', archivePath, '-C', dir], { stdio: 'inherit' });
+        return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+            'Expand-Archive -LiteralPath $env:CAIRO_ZIP -DestinationPath $env:CAIRO_DIR -Force'],
+            { stdio: 'inherit', env: Object.assign({}, process.env, { CAIRO_ZIP: archivePath, CAIRO_DIR: dir }) });
+    }
+    if (archivePath.endsWith('.zip')) return execFileSync('unzip', ['-q', '-o', archivePath, '-d', dir], { stdio: 'inherit' });
+    return execFileSync('tar', ['-xf', archivePath, '-C', dir], { stdio: 'inherit' });
+}
