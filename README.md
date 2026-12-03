@@ -99,7 +99,7 @@ flowchart LR
 
 | Piece | What it does | Where it lives |
 |---|---|---|
-| **Cairo Coding Playground** | The block editor. Turns blocks into readable Arduino code, with a toolbox for each board | [Cairo-Code-Platform](https://github.com/ahmedibrrahim/Cairo-Code-Platform), online at [makesomestuff.org/CairoCodingPlayground](https://makesomestuff.org/CairoCodingPlayground/), and inside this app |
+| **Cairo Coding Playground** | The block editor. Turns blocks into readable Arduino code, with a toolbox for each board | [Cairo-Code-Platform](https://github.com/ahmedibrrahim/Cairo-Code-Platform), online at [code.makesomestuff.org](https://code.makesomestuff.org/), and inside this app |
 | **Cairo Code Agent** | Compiles and uploads the code, lists the USB ports, runs the serial monitor | This repository, installed on the learner's computer |
 | **CairoRobot library** | The real hardware code for the kit: motors, onboard LED, ultrasonic, LDR, LED module, servos | [`libraries/CairoRobot`](libraries/CairoRobot), bundled in the app |
 | **Cairo kits and boards** | Cairo Robot Kit (ESP32-S3), plus ESP32, ESP32-S3, Arduino Uno and Nano | On the desk, connected with a USB cable |
@@ -114,7 +114,7 @@ One app supports both. Pick whichever suits the classroom.
 
 | | 🌐 **Online** | 💻 **Offline** |
 |---|---|---|
-| **Open it** | Visit [makesomestuff.org/CairoCodingPlayground](https://makesomestuff.org/CairoCodingPlayground/) in Chrome or Edge | Click **Open Cairo Coding Playground** in the agent's menu, or start the app |
+| **Open it** | Visit [code.makesomestuff.org](https://code.makesomestuff.org/) in Chrome or Edge | Click **Open Cairo Coding Playground** in the agent's menu, or start the app |
 | **Needs internet** | Yes, for the website | Only for the first-run setup |
 | **Playground version** | Always the newest | The version that came with your agent |
 | **The agent** | Must be running (it lives in the system tray / menu bar) | Already there: the playground runs inside it |
@@ -127,7 +127,7 @@ The playground finds the agent by itself. In the agent's window they are the sam
 
 ## Install
 
-Download the installer for your computer from the **[Releases page](https://github.com/ahmedibrrahim/Cairo-Code-Agent/releases/latest)**:
+Download the installer for your computer from the **[Releases page](https://github.com/ahmedibrrahim/Cairo-Code-Agent/releases)**:
 
 | Computer | File | Notes |
 |---|---|---|

@@ -448,17 +448,17 @@ function start() {
     async function checkForUpdate(manual) {
         try {
             // net.fetch uses the computer's (or the app's) proxy settings.
-            const res = await net.fetch('https://api.github.com/repos/ahmedibrrahim/Cairo-Code-Agent/releases/latest', {
+            // The newest published release, pre-releases included (GitHub's "latest" skips them,
+            // and every beta version is a pre-release). Drafts are never listed.
+            const res = await net.fetch('https://api.github.com/repos/ahmedibrrahim/Cairo-Code-Agent/releases?per_page=10', {
                 headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'cairo-code-agent' }
             });
             if (!res.ok) {
-                // 404: no published release yet, so this is the newest version.
-                if (manual) dialog.showMessageBox(res.status === 404
-                    ? { type: 'info', message: 'You have the latest version', detail: config.APP_NAME + ' ' + config.VERSION + ' is up to date.' }
-                    : { type: 'warning', message: 'Could not check for updates', detail: 'Please try again later.' });
+                if (manual) dialog.showMessageBox({ type: 'warning', message: 'Could not check for updates', detail: 'Please try again later.' });
                 return;
             }
-            const rel = await res.json();
+            const list = (await res.json()).filter(r => r && !r.draft && r.tag_name);
+            const rel = list.sort((a, b) => (newer(String(a.tag_name).replace(/^v/, ''), String(b.tag_name).replace(/^v/, '')) ? -1 : 1))[0] || {};
             const latest = String(rel.tag_name || '').replace(/^v/, '');
             if (latest && newer(latest, config.VERSION)) {
                 updateInfo = { version: latest, url: rel.html_url || config.DOWNLOAD_URL };

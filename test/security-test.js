@@ -57,7 +57,7 @@ async function main() {
     const toolchain = new Toolchain({ dataRoot: path.join(tmp, 'data'), log: quiet });
     const server = createServer({ toolchain, log: quiet });
     port = await server.listen();
-    const good = 'https://makesomestuff.org';
+    const good = 'https://code.makesomestuff.org';
     const sketch = 'void setup(){}\nvoid loop(){}\n';
 
     await check('listens on 127.0.0.1 only', async () => {
@@ -78,7 +78,7 @@ async function main() {
         assert.strictEqual(r.headers['access-control-allow-origin'], good);
     });
     await check('other websites are blocked', async () => {
-        for (const o of ['https://evil.example', 'https://makesomestuff.org.evil.example', 'null', 'http://makesomestuff.org']) {
+        for (const o of ['https://evil.example', 'https://code.makesomestuff.org.evil.example', 'null', 'http://code.makesomestuff.org', 'https://makesomestuff.org']) {
             const r = await request({ url: '/api/health', headers: { Origin: o } });
             assert.strictEqual(r.status, 403, o);
             assert.ok(!r.headers['access-control-allow-origin'], o);
