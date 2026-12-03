@@ -28,13 +28,12 @@ module.exports = {
 
     /** Web addresses (origins) that may use the agent, besides the agent's own offline playground. */
     ALLOWED_ORIGINS: [
-        'https://makesomestuff.org',          // online playground: https://makesomestuff.org/CairoCodingPlayground/
-        'https://www.makesomestuff.org',
+        'https://code.makesomestuff.org',     // the online playground (GitHub Pages)
         'http://127.0.0.1:5500',              // VS Code Live Server, for developing the playground
         'http://localhost:5500'
     ],
 
-    ONLINE_PLAYGROUND_URL: 'https://makesomestuff.org/CairoCodingPlayground/',
+    ONLINE_PLAYGROUND_URL: 'https://code.makesomestuff.org/',
     DOWNLOAD_URL: 'https://github.com/ahmedibrrahim/Cairo-Code-Agent/releases',
 
     /** The toolchain the agent installs on first run. Change a version here to upgrade. */
