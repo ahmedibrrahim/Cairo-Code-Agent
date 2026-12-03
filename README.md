@@ -114,7 +114,7 @@ One app supports both. Pick whichever suits the classroom.
 
 | | 🌐 **Online** | 💻 **Offline** |
 |---|---|---|
-| **Open it** | Visit [code.makesomestuff.org](https://code.makesomestuff.org/) in Chrome or Edge | Click **Open Cairo Coding Playground** in the agent's menu, or start the app |
+| **Open it** | Visit [code.makesomestuff.org](https://code.makesomestuff.org/) in Chrome or Edge | Choose **Open Offline Cairo Coding Playground** from the agent's menu (it doesn't open by itself when the app starts) |
 | **Needs internet** | Yes, for the website | Only for the first-run setup |
 | **Playground version** | Always the newest | The version that came with your agent |
 | **The agent** | Must be running (it lives in the system tray / menu bar) | Already there: the playground runs inside it |
@@ -214,7 +214,7 @@ Closing the playground window doesn't stop the agent; it keeps running for the o
 
 | Menu item | What it does |
 |---|---|
-| **Open Cairo Coding Playground** | Opens the offline playground window |
+| **Open Offline Cairo Coding Playground** | Opens the offline playground window (the only way it opens) |
 | **Open Online Playground in Browser** | Opens the website |
 | **Start at Login** | Starts the agent quietly when you log in, so the website always finds it |
 | **Repair Tools…** | Checks and reinstalls the board tools |

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('cairoSetup', {
     retry: () => ipcRenderer.invoke('setup:retry'),
     openLogs: () => ipcRenderer.invoke('setup:logs'),
     openNetwork: () => ipcRenderer.invoke('setup:network'),
+    open: what => ipcRenderer.invoke('setup:open', what),
     onStatus: fn => ipcRenderer.on('setup:status', (e, s) => fn(s)),
     onLine: fn => ipcRenderer.on('setup:line', (e, l) => fn(l))
 });

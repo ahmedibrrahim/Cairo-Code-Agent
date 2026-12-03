@@ -4,7 +4,8 @@
  *
  * - Starts the local agent server (src/server.js).
  * - On first run, installs the board tools and shows the progress.
- * - Opens the offline Cairo Coding Playground in its own window.
+ * - Opens the offline Cairo Coding Playground in its own window, only when
+ *   the learner chooses "Open Offline Cairo Coding Playground" from a menu.
  * - Lives in the system tray / menu bar, so the online playground can use it too.
  */
 'use strict';
@@ -50,8 +51,11 @@ function start() {
 
     app.setAppUserModelId('org.makesomestuff.cairocodeagent');     // Windows notifications and taskbar
 
-    app.on('second-instance', () => openPlayground());
-    app.on('activate', () => openPlayground());                // macOS: clicking the Dock icon
+    // Starting the app again (or clicking its Dock icon) shows the Help & About
+    // window, which has the buttons to open the offline or online playground.
+    // The offline playground itself opens only from a menu or that button.
+    app.on('second-instance', () => showSomething());
+    app.on('activate', () => showSomething());                 // macOS: clicking the Dock icon
     app.on('window-all-closed', () => { /* keep running in the tray */ });
     app.on('before-quit', () => { quitting = true; });
     app.on('will-quit', async e => {
@@ -129,7 +133,7 @@ function start() {
             const ok = await toolchain.install();
             if (ok) finishSetup();
         } else if (!hidden) {
-            openPlayground();
+            notifyRunning();               // no window: the playground opens only from the menu
         }
 
         checkForUpdate();
@@ -154,15 +158,22 @@ function start() {
         if (setupWin && !setupWin.isDestroyed()) setupWin.webContents.send('setup:' + channel, data);
     }
 
+    // The setup window stays open and shows "All set" with buttons to open the
+    // offline or online playground, so the learner chooses what happens next.
     function finishSetup() {
-        openPlayground();
-        if (setupWin) setTimeout(() => setupWin && setupWin.close(), 1200);
+        if (setupWin) { setupWin.show(); setupWin.focus(); }
+        else notifyRunning();
     }
 
     ipcMain.handle('setup:get', () => ({ status: toolchain.status, version: config.VERSION, cores: config.TOOLCHAIN.cores }));
     ipcMain.handle('setup:retry', async () => { if (await toolchain.install()) finishSetup(); });
     ipcMain.handle('setup:logs', () => shell.openPath(dirs.logs));
     ipcMain.handle('setup:network', () => openNetwork());
+    ipcMain.handle('setup:open', (e, what) => {
+        if (what === 'playground') { openPlayground(); if (setupWin) setupWin.close(); }
+        else if (what === 'online') shell.openExternal(config.ONLINE_PLAYGROUND_URL);
+        else if (setupWin) setupWin.close();
+    });
 
     /* ---------------- Proxy (schools and offices) ---------------- */
     // "auto" asks the computer which proxy to use (its settings or a PAC file),
@@ -258,6 +269,25 @@ function start() {
         playgroundWin.on('closed', () => { playgroundWin = null; });
     }
 
+    /** Something visible when the app is started again: setup if it isn't finished, otherwise Help & About. */
+    function showSomething() {
+        if (!toolchain || !server) return;
+        if (setupWin) { setupWin.show(); setupWin.focus(); return; }
+        if (!toolchain.ready && toolchain.status.state !== 'checking') return openSetup();
+        if (playgroundWin && playgroundWin.isVisible()) { playgroundWin.focus(); return; }
+        openAbout();
+    }
+
+    /** Tells the learner the agent started (it has no window of its own). */
+    function notifyRunning() {
+        if (!Notification.isSupported()) return;
+        new Notification({
+            title: config.APP_NAME + ' is running',
+            body: 'Use its icon in the ' + (isMac ? 'menu bar' : 'system tray') + ' to open the offline playground, or go to code.makesomestuff.org.',
+            icon: path.join(ASSETS, 'icon.png')
+        }).show();
+    }
+
     let toldRunning = false;
     function notifyStillRunning() {
         if (toldRunning || !Notification.isSupported()) return;
@@ -281,7 +311,7 @@ function start() {
         }
         tray = new Tray(image);
         tray.setToolTip(config.APP_NAME);
-        if (!isMac) tray.on('click', () => openPlayground());
+        if (!isMac) tray.on('click', () => tray.popUpContextMenu());     // shows the menu; nothing opens by itself
         updateTray();
     }
 
@@ -289,7 +319,7 @@ function start() {
         const s = toolchain ? toolchain.status : { state: 'checking' };
         if (s.state === 'ready') return 'Ready on port ' + server.port;
         if (s.state === 'installing') return 'Installing tools (' + s.step + ' of ' + s.total + ')…';
-        if (s.state === 'error') return 'Setup problem - open the playground to retry';
+        if (s.state === 'error') return 'Setup problem - choose Repair Tools to retry';
         return 'Checking tools…';
     }
 
@@ -300,7 +330,7 @@ function start() {
             { label: config.APP_NAME + ' ' + config.VERSION + ' (Beta)', enabled: false },
             { label: statusText(), enabled: false },
             { type: 'separator' },
-            { label: 'Open Cairo Coding Playground', click: () => openPlayground() },
+            { label: 'Open Offline Cairo Coding Playground', click: () => openPlayground() },
             { label: 'Open Online Playground in Browser', click: () => shell.openExternal(config.ONLINE_PLAYGROUND_URL) },
             { label: 'Help & About…', click: () => openAbout() },
             { type: 'separator' },
@@ -343,7 +373,7 @@ function start() {
         template.push({
             label: 'File',
             submenu: [
-                { label: 'Open Cairo Coding Playground', accelerator: 'CmdOrCtrl+Shift+P', click: () => openPlayground() },
+                { label: 'Open Offline Cairo Coding Playground', accelerator: 'CmdOrCtrl+Shift+P', click: () => openPlayground() },
                 { label: 'Open Online Playground in Browser', click: () => shell.openExternal(config.ONLINE_PLAYGROUND_URL) },
                 { type: 'separator' },
                 { role: 'close', label: 'Close Window' },
