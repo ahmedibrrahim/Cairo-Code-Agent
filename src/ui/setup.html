@@ -28,6 +28,7 @@
   button { font:inherit; border-radius:8px; padding:7px 14px; border:1px solid var(--border); background:var(--surface); color:var(--ink); cursor:pointer; }
   button.primary { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:600; }
   .done #label { color:var(--brand); }
+  button { white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -50,6 +51,11 @@
       <button id="network">Network settings</button>
       <button id="logs">Open logs folder</button>
     </div>
+    <div class="actions" id="done">
+      <button class="primary" id="openOffline">Open Offline Playground</button>
+      <button id="openOnline">Online Playground</button>
+      <button id="close">Close</button>
+    </div>
   </div>
 
   <pre id="log"></pre>
@@ -61,7 +67,7 @@
   let lines = [];
 
   function show(s) {
-    $('label').textContent = s.state === 'ready' ? 'All set! Opening the Cairo Coding Playground…'
+    $('label').textContent = s.state === 'ready' ? 'All set! Cairo Code Agent is ready.'
       : s.state === 'error' ? 'Setup did not finish' : (s.label || 'Working…');
     $('step').textContent = s.state === 'installing' && s.total ? 'Step ' + s.step + ' of ' + s.total : '';
     const bar = $('bar');
@@ -70,6 +76,8 @@
     $('error').style.display = s.state === 'error' ? 'block' : 'none';
     $('error').textContent = s.error || '';
     $('actions').style.display = s.state === 'error' ? 'flex' : 'none';
+    $('done').style.display = s.state === 'ready' ? 'flex' : 'none';
+    if (s.state === 'ready') $('step').textContent = 'It keeps running in the ' + (navigator.platform.startsWith('Mac') ? 'menu bar' : 'system tray') + '. Open the playground whenever you like.';
     $('card').classList.toggle('done', s.state === 'ready');
   }
 
@@ -84,6 +92,9 @@
   $('retry').onclick = () => { lines = []; log.textContent = ''; window.cairoSetup.retry(); };
   $('logs').onclick = () => window.cairoSetup.openLogs();
   $('network').onclick = () => window.cairoSetup.openNetwork();
+  $('openOffline').onclick = () => window.cairoSetup.open('playground');
+  $('openOnline').onclick = () => window.cairoSetup.open('online');
+  $('close').onclick = () => window.cairoSetup.open('close');
 </script>
 </body>
 </html>
