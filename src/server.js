@@ -226,7 +226,7 @@ class PortWatcher {
     /** Scans the ports and tells the playgrounds if something changed (or tells `only` in any case). */
     async refresh(only) {
         if (!this.tc.ready || !this.sockets.size) return;
-        if (this.isBusy() && !only) return;                     // the board restarts during uploads: wait
+        if (this.isBusy() && !only) { this.missed = true; return; }   // the board restarts during uploads: check after
         if (this.refreshing) { this.again = true; return; }
         this.refreshing = true;
         try {
@@ -337,7 +337,8 @@ function createServer({ toolchain, log }) {
         knownPorts = new Set(ports.map(p => p.address));
         return ports;
     }
-    watcher = new PortWatcher({ toolchain, log, scan: scanPorts, isBusy: () => busy });
+    let busyMode = null;               // 'verify' or 'upload' while a job runs
+    watcher = new PortWatcher({ toolchain, log, scan: scanPorts, isBusy: () => busy && busyMode === 'upload' });
 
     /** Only serial ports the agent has really found may be used (scans again if needed). */
     async function portIsKnown(name) {
@@ -391,6 +392,7 @@ function createServer({ toolchain, log }) {
     /** Runs one job (only one at a time), pausing the serial monitor around an upload. */
     async function run(job, emit) {
         busy = true;
+        busyMode = job.mode;
         const started = Date.now();
         let resumeMonitor = null;
         log.info((job.mode === 'upload' ? 'Upload' : 'Verify') + ' started for', job.board, job.mode === 'upload' ? 'on ' + job.port : '');
@@ -418,8 +420,10 @@ function createServer({ toolchain, log }) {
         } finally {
             busy = false;
             currentChild = null;
-            // The board restarted during an upload: send a fresh port list in a moment.
-            setTimeout(() => watcher.refresh(), 2500);
+            // After an upload the board restarts: send a fresh port list once it's back.
+            const wasUpload = busyMode === 'upload';
+            busyMode = null;
+            if (wasUpload || watcher.missed) { watcher.missed = false; setTimeout(() => watcher.refresh(), wasUpload ? 2500 : 0); }
             if (resumeMonitor && resumeMonitor.socket && resumeMonitor.socket.connected) {
                 // Give the board a moment to restart, then reopen the monitor.
                 setTimeout(() => {
