@@ -1,7 +1,7 @@
 {
   "name": "cairo-code-agent",
   "productName": "Cairo Code Agent",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Desktop helper that lets the Cairo Coding Playground verify and upload programs to the Cairo Robot Kit, ESP32 and Arduino boards.",
   "main": "src/main.js",
   "homepage": "https://github.com/ahmedibrrahim/Cairo-Code-Agent",
