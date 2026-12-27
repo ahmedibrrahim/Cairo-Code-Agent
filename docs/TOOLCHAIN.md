@@ -10,6 +10,8 @@ Versions are pinned in `TOOLCHAIN` in `src/config.js`, so every learner compiles
 
 First-run setup: download the lists, install each core, get the USB port tools, then compile a warm-up sketch so the first Verify is quick. A failed warm-up does not fail the setup. **Repair Tools** runs it again, skipping cores that are already right.
 
+On Linux the ESP32 core also needs `python3` with `pyserial`, which the app does not provide (`KNOWN_ISSUES.md` number 1).
+
 Setup needs `downloads.arduino.cc`, `espressif.github.io` and the GitHub download hosts. Schools often block or proxy these: see Network Settings and `settings.js`.
 
 ## Changing a version or adding a core
