@@ -15,7 +15,7 @@ const source = path.resolve(process.argv[2] || process.env.CAIRO_PLATFORM_SOURCE
 const target = path.join(__dirname, '..', 'platform');
 
 // Top-level folders and files that are not part of the running playground.
-const SKIP_TOP = new Set(['.git', '.github', 'tools', 'TclHTTPD', 'docs', 'node_modules', 'debug.log', 'sync.ffs_db']);
+const SKIP_TOP = new Set(['.git', '.github', 'tools', 'TclHTTPD', 'docs', 'node_modules', 'debug.log', 'sync.ffs_db', 'CLAUDE.md']);
 // Skipped anywhere.
 const SKIP_ANY = new Set(['.DS_Store', 'Thumbs.db', '.gitignore', '.gitattributes']);
 
